@@ -231,3 +231,42 @@ def liquidity_panel():
         st.warning(f"Liquidity filter: {exc}")
 
 liquidity_panel()
+from alpha_momentum import update_alpha_momentum
+
+st.divider()
+st.subheader("ALPHA MOMENTUM ENGINE")
+
+if "alpha_momentum_history" not in st.session_state:
+    st.session_state.alpha_momentum_history = {}
+
+@st.fragment(run_every=60)
+def momentum_panel():
+    try:
+        tokens = load_alpha()
+        selected = filter_alpha_tokens(tokens)
+
+        results = update_alpha_momentum(
+            selected,
+            st.session_state.alpha_momentum_history
+        )
+
+        strong = [
+            x for x in results
+            if x["momentum_status"] == "STRONG"
+        ]
+
+        st.metric("Strong Momentum", len(strong))
+
+        if results:
+            st.dataframe(
+                pd.DataFrame(results),
+                width="stretch",
+                hide_index=True
+            )
+        else:
+            st.info("Waiting for valid market data")
+
+    except Exception as exc:
+        st.warning(f"Momentum engine: {exc}")
+
+momentum_panel()
