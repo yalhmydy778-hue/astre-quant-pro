@@ -309,3 +309,90 @@ def volume_panel():
         st.warning(f"Volume engine: {exc}")
 
 volume_panel()
+from alpha_signal_fusion import fuse_alpha_signals
+from alpha_momentum import update_alpha_momentum
+from alpha_volume import update_alpha_volume
+
+
+if "fusion_momentum_history" not in st.session_state:
+    st.session_state.fusion_momentum_history = {}
+
+if "fusion_volume_history" not in st.session_state:
+    st.session_state.fusion_volume_history = {}
+
+
+@st.fragment(run_every=60)
+def fusion_panel():
+
+    st.subheader("ALPHA SIGNAL FUSION ENGINE")
+
+    try:
+        tokens = load_alpha()
+        selected = filter_alpha_tokens(tokens)
+
+        momentum_results = update_alpha_momentum(
+            selected,
+            st.session_state.fusion_momentum_history
+        )
+
+        volume_results = update_alpha_volume(
+            selected,
+            st.session_state.fusion_volume_history
+        )
+
+        results = fuse_alpha_signals(
+            momentum_results,
+            volume_results
+        )
+
+        strong = [
+            x for x in results
+            if x["fusion_signal"] == "STRONG WATCH"
+        ]
+
+        watch = [
+            x for x in results
+            if x["fusion_signal"] == "WATCH"
+        ]
+
+        c1, c2, c3 = st.columns(3)
+
+        c1.metric("Analyzed Tokens", len(results))
+        c2.metric("Strong Watch", len(strong))
+        c3.metric("Watch", len(watch))
+
+        if results:
+
+            df = pd.DataFrame(results)
+
+            columns = [
+                "coin",
+                "name",
+                "price",
+                "liquidity",
+                "momentum_status",
+                "volume_status",
+                "volume_ratio",
+                "opportunity_score",
+                "fusion_signal"
+            ]
+
+            available = [
+                c for c in columns
+                if c in df.columns
+            ]
+
+            st.dataframe(
+                df[available],
+                width="stretch",
+                hide_index=True
+            )
+
+        else:
+            st.info("Waiting for valid fusion data")
+
+    except Exception as exc:
+        st.warning(f"Signal fusion engine: {exc}")
+
+
+fusion_panel()
