@@ -1,0 +1,153 @@
+import math, time, statistics, json
+from collections import deque
+from datetime import datetime, timezone
+from pathlib import Path
+COINS = ('BTC','ETH','SOL','XRP','ADA','DOGE','LINK','AVAX')
+CAPITAL, AMOUNT, MAX_POS, MAX_EXPOSURE = 10000., 100., 3, 300.
+FEE, SLIP, STOP, TARGET, LOSS_LIMIT = .001, .0005, .01, .02, 100.
+MAX_AGE = 5
+print('PAPER ONLY | Configuration ready')
+def signal(samples, now):
+    rows = [r for r in samples if 0 <= now-r[0] <= 60]
+    if len(rows)<10 or not 0 <= now-rows[-1][0] <= MAX_AGE:
+        return {'decision':'WAIT','score':0}
+    prices=[r[1] for r in rows]
+    momentum=prices[-1]/prices[0]-1
+    volatility=statistics.pstdev(b/a-1 for a,b in zip(prices,prices[1:]))
+    buy=sum(r[2] for r in rows if r[3]=='sell') # Coinbase maker side
+    sell=sum(r[2] for r in rows if r[3]=='buy')
+    flow=(buy-sell)/(buy+sell) if buy+sell else 0
+    whale=sum(r[2]*(1 if r[3]=='sell' else -1) for r in rows if r[2]>=10000)
+    score=40*(momentum>=.001)+40*(flow>=.20)+20*(0<volatility<.003)
+    return dict(decision='BUY' if score>=80 and whale>=0 else 'WAIT',score=score,
+                momentum=momentum,volatility=volatility,flow=flow,whale_net=whale)
+
+class PaperEngine:
+    def __init__(self):
+        self.cash=CAPITAL; self.positions={}; self.trades=[]; self.realized=0.; self.fees=0.
+        self.data={c:deque(maxlen=300) for c in COINS}; self.signals={}; self.curve=[]; self.peak=CAPITAL
+        self.ids={c:None for c in COINS}; self.max_dd=0.; self.last_marks={}; self.cooldown={}
+    def value(self,p,price): return p['qty']*price*(1-SLIP)*(1-FEE)
+    def ingest(self,coin,price,size,side,ts,trade_id,now):
+        if coin not in self.data or side not in ('buy','sell'): return False
+        if not all(math.isfinite(x) and x>0 for x in (price,size,ts)) or not 0<=now-ts<=MAX_AGE: return False
+        if not math.isfinite(price*size): return False
+        if self.ids[coin] is not None and trade_id<=self.ids[coin]: return False
+        if self.data[coin] and ts<self.data[coin][-1][0]: return False
+        self.ids[coin]=trade_id; self.data[coin].append((ts,price,price*size,side)); return True
+    def cycle(self,now):
+        fresh={c:r[-1][1] for c,r in self.data.items() if r and 0<=now-r[-1][0]<=MAX_AGE}
+        self.last_marks.update(fresh)
+        sold=set()
+        for c,p in list(self.positions.items()):
+            if c not in fresh: continue
+            net=self.value(p,fresh[c]); pnl=net-p['cost']; change=pnl/p['cost']
+            if change<=-STOP or change>=TARGET:
+                fee=p['qty']*fresh[c]*(1-SLIP)*FEE
+                self.cash+=net; self.realized+=pnl; self.fees+=fee
+                self.trades.append(dict(coin=c,side='SELL',pnl=pnl,fee=fee,time=now,reason='STOP' if change<=-STOP else 'TARGET'))
+                del self.positions[c]; sold.add(c); self.cooldown[c]=now+60
+        self.signals={c:signal(r,now) for c,r in self.data.items()}
+        # Block new entries when any held asset has stale prices.
+        if not set(self.positions)<=fresh.keys():
+            self.record_equity(now)
+            return
+        for c in sorted(fresh,key=lambda c:self.signals[c]['score'],reverse=True):
+            if now<self.cooldown.get(c,0) or c in sold or c in self.positions or self.signals[c]['decision']!='BUY': continue
+            if len(self.positions)>=MAX_POS or self.realized<=-LOSS_LIMIT: break
+            if sum(p['amount'] for p in self.positions.values())+AMOUNT>MAX_EXPOSURE: break
+            cost=AMOUNT*(1+FEE)
+            if self.cash<cost: break
+            fill=fresh[c]*(1+SLIP); qty=AMOUNT/fill
+            self.positions[c]=dict(qty=qty,cost=cost,amount=AMOUNT,entry=fill)
+            self.cash-=cost; self.fees+=AMOUNT*FEE
+            self.trades.append(dict(coin=c,side='BUY',price=fill,qty=qty,fee=AMOUNT*FEE,time=now))
+        self.record_equity(now)
+    def record_equity(self,now):
+        if not set(self.positions)<=self.last_marks.keys(): return
+        equity=self.cash+sum(self.value(p,self.last_marks[c]) for c,p in self.positions.items())
+        self.peak=max(self.peak,equity); self.curve.append((now,equity))
+        self.max_dd=max(self.max_dd,(self.peak-equity)/self.peak)
+    def report(self):
+        equity=self.curve[-1][1] if self.curve else CAPITAL
+        return dict(cash=self.cash,last_equity=equity,realized=self.realized,fees=self.fees,positions=len(self.positions),events=len(self.trades),drawdown=(self.peak-equity)/self.peak, max_drawdown=self.max_dd, closed=sum(t['side']=='SELL' for t in self.trades), wins=sum(t['side']=='SELL' and t['pnl']>0 for t in self.trades))
+    def save(self,path):
+        path=Path(path)
+        payload=dict(version=4,last_marks=self.last_marks,report=self.report(),positions=self.positions,trades=self.trades,curve=self.curve,ids=self.ids,cooldown=self.cooldown)
+        tmp=path.with_suffix('.tmp'); tmp.write_text(json.dumps(payload,allow_nan=False)); tmp.replace(path)
+    @classmethod
+    def restore(cls,path):
+        d=json.loads(Path(path).read_text()); e=cls(); r=d['report']
+        if d.get('version',2) not in (2,3,4): raise ValueError('Unknown version')
+        e.cash=float(r['cash']); e.realized=float(r['realized']); e.fees=float(r['fees'])
+        e.positions=d['positions']; e.trades=d['trades']; e.curve=d['curve']
+        if not set(e.positions)<=set(COINS) or len(e.positions)>MAX_POS: raise ValueError('Invalid positions')
+        for pos in e.positions.values():
+            if not all(math.isfinite(pos[k]) and pos[k]>0 for k in ('qty','cost','amount','entry')): raise ValueError('Invalid position')
+        if not all(math.isfinite(x) for x in (e.cash,e.realized,e.fees)) or e.cash<0 or e.fees<0: raise ValueError('Invalid balance')
+        if abs(e.cash+sum(p['cost'] for p in e.positions.values())-CAPITAL-e.realized)>1e-6: raise ValueError('Accounting mismatch')
+        if sum(p['amount'] for p in e.positions.values())>MAX_EXPOSURE: raise ValueError('Exposure limit')
+        for ts,v in e.curve:
+            if not math.isfinite(ts) or not math.isfinite(v) or v<0: raise ValueError('Invalid curve')
+            e.peak=max(e.peak,v); e.max_dd=max(e.max_dd,(e.peak-v)/e.peak)
+        e.last_marks={c:float(v) for c,v in d.get('last_marks',{}).items() if c in COINS and math.isfinite(float(v)) and float(v)>0}
+        e.ids.update(d.get('ids',{})); e.cooldown=d.get('cooldown',{})
+        return e
+
+import streamlit as st
+import websocket
+import pandas as pd
+import plotly.graph_objects as go
+st.set_page_config(page_title="ASTRE QUANT PRO V4", layout="wide", initial_sidebar_state="collapsed")
+st.title("ASTRE QUANT PRO V4")
+st.caption("PAPER TRADING ONLY • Coinbase public market feed • No real orders")
+if 'engine' not in st.session_state: st.session_state.engine=PaperEngine()
+if 'running' not in st.session_state: st.session_state.running=False
+e=st.session_state.engine
+left,right=st.columns(2)
+if left.button('Start simulation'): st.session_state.running=True
+if right.button('Stop simulation'): st.session_state.running=False
+if not st.session_state.running:
+    upload=st.file_uploader('Optional: restore V4 checkpoint (JSON)',type=['json'])
+    if upload and st.button('Restore checkpoint'):
+        import tempfile
+        try:
+            with tempfile.TemporaryDirectory() as folder:
+                f=Path(folder)/'state.json'; f.write_bytes(upload.getvalue()); st.session_state.engine=PaperEngine.restore(f)
+            st.rerun()
+        except Exception as exc: st.error(str(exc))
+@st.fragment(run_every=5)
+def panel():
+    e=st.session_state.engine
+    if st.session_state.running:
+        ws=None
+        try:
+            ws=websocket.create_connection('wss://ws-feed.exchange.coinbase.com',timeout=2)
+            ws.send(json.dumps(dict(type='subscribe',product_ids=[c+'-USD' for c in COINS],channels=['matches'])))
+            end=time.monotonic()+2
+            while time.monotonic()<end:
+                msg=json.loads(ws.recv())
+                if msg.get('type')=='error': raise RuntimeError(str(msg))
+                if msg.get('type')!='match': continue
+                now=time.time()
+                try:
+                    ts=datetime.fromisoformat(msg['time'].replace('Z','+00:00')).timestamp()
+                    if e.ingest(msg['product_id'].split('-')[0],float(msg['price']),float(msg['size']),msg['side'],ts,int(msg['trade_id']),now): e.cycle(now)
+                except (KeyError,ValueError,TypeError): continue
+        except Exception as exc: st.warning('Feed interrupted: '+str(exc))
+        finally:
+            if ws is not None: ws.close()
+    r=e.report(); a,b,c,d=st.columns(4)
+    a.metric('Last equity',f"${r['last_equity']:,.2f}",f"${r['last_equity']-CAPITAL:+.2f}")
+    b.metric('Cash',f"${r['cash']:,.2f}"); c.metric('Realized',f"${r['realized']:+.2f}"); d.metric('Positions',r['positions'])
+    st.caption(f"Fees: ${r['fees']:.2f} | Closed: {r['closed']} | Max drawdown: {r['max_drawdown']:.3%} | Marks may be stale")
+    a,b=st.columns(2)
+    fig=go.Figure(go.Scatterpolar(r=[1]*len(COINS),theta=list(COINS),mode='markers+text',text=[f"${e.last_marks[c]:,.4g}" if c in e.last_marks else '—' for c in COINS],textposition='bottom center',marker=dict(size=15,color=['#35d9a0' if c in e.positions else '#607b99' for c in COINS])))
+    fig.update_layout(template='plotly_dark',polar=dict(radialaxis=dict(visible=False,range=[0,1.3])),showlegend=False,title='Market orbit')
+    a.plotly_chart(fig,use_container_width=True)
+    b.subheader('Equity — last valid marks'); b.line_chart(pd.DataFrame({'Equity':[v for _,v in e.curve[-3000:]]}))
+    st.subheader('Recent paper trades'); st.dataframe(pd.DataFrame(e.trades[-20:]),use_container_width=True)
+    st.subheader('Signals'); st.dataframe(pd.DataFrame([dict(coin=c,**e.signals.get(c,{'decision':'WAIT'})) for c in COINS]),use_container_width=True)
+    payload=dict(version=4,last_marks=e.last_marks,report=e.report(),positions=e.positions,trades=e.trades,curve=e.curve,ids=e.ids,cooldown=e.cooldown)
+    st.download_button('Save simulation checkpoint',json.dumps(payload,allow_nan=False),'astre_v4_state.json','application/json')
+panel()
