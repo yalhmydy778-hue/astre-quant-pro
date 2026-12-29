@@ -396,3 +396,97 @@ def fusion_panel():
 
 
 fusion_panel()
+# ALPHA RISK ENGINE
+from alpha_risk import evaluate_alpha_risk
+
+@st.fragment(run_every=60)
+def risk_panel():
+
+    st.subheader("ALPHA RISK ENGINE")
+
+    try:
+        tokens = load_alpha()
+        selected = filter_alpha_tokens(tokens)
+
+        if "risk_momentum_history" not in st.session_state:
+            st.session_state.risk_momentum_history = {}
+
+        if "risk_volume_history" not in st.session_state:
+            st.session_state.risk_volume_history = {}
+
+        momentum = update_alpha_momentum(
+            selected,
+            st.session_state.risk_momentum_history
+        )
+
+        volume = update_alpha_volume(
+            selected,
+            st.session_state.risk_volume_history
+        )
+
+        signals = fuse_alpha_signals(
+            momentum,
+            volume
+        )
+
+        portfolio = st.session_state.engine.report()
+
+        results = evaluate_alpha_risk(
+            signals,
+            equity=portfolio["last_equity"],
+            cash=portfolio["cash"]
+        )
+
+        approved = [
+            x for x in results
+            if x.get("risk_status") == "APPROVED"
+        ]
+
+        blocked = [
+            x for x in results
+            if x.get("risk_status") == "BLOCK"
+        ]
+
+        c1, c2, c3 = st.columns(3)
+
+        c1.metric("Risk Analyzed", len(results))
+        c2.metric("Approved", len(approved))
+        c3.metric("Blocked", len(blocked))
+
+        st.caption("PAPER TRADING ONLY")
+
+        if results:
+
+            df = pd.DataFrame(results)
+
+            columns = [
+                "coin",
+                "price",
+                "opportunity_score",
+                "fusion_signal",
+                "risk_status",
+                "risk_reason",
+                "position_size",
+                "stop_loss_price",
+                "take_profit_price"
+            ]
+
+            available = [
+                c for c in columns
+                if c in df.columns
+            ]
+
+            st.dataframe(
+                df[available],
+                width="stretch",
+                hide_index=True
+            )
+
+        else:
+            st.info("Waiting for risk data")
+
+    except Exception as exc:
+        st.warning(f"Risk engine: {exc}")
+
+
+risk_panel()
