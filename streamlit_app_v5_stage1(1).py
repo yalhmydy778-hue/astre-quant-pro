@@ -182,7 +182,7 @@ st.divider()
 st.subheader("BINANCE ALPHA SCANNER")
 st.caption("Market monitoring only")
 
-@st.cache_data(ttl=60)
+@st.cache_data(ttl=30)
 def load_alpha():
     return alpha_scanner(limit=30)
 
