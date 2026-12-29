@@ -270,3 +270,42 @@ def momentum_panel():
         st.warning(f"Momentum engine: {exc}")
 
 momentum_panel()
+from alpha_volume import update_alpha_volume
+
+st.divider()
+st.subheader("ALPHA VOLUME ENGINE")
+
+if "alpha_volume_history" not in st.session_state:
+    st.session_state.alpha_volume_history = {}
+
+@st.fragment(run_every=60)
+def volume_panel():
+    try:
+        tokens = load_alpha()
+        selected = filter_alpha_tokens(tokens)
+
+        results = update_alpha_volume(
+            selected,
+            st.session_state.alpha_volume_history
+        )
+
+        strong = [
+            x for x in results
+            if x["volume_status"] == "STRONG"
+        ]
+
+        st.metric("Strong Volume", len(strong))
+
+        if results:
+            st.dataframe(
+                pd.DataFrame(results),
+                width="stretch",
+                hide_index=True
+            )
+        else:
+            st.info("Waiting for volume data")
+
+    except Exception as exc:
+        st.warning(f"Volume engine: {exc}")
+
+volume_panel()
