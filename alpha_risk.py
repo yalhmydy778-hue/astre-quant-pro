@@ -10,8 +10,8 @@ MIN_VOLUME = 1_000_000
 MAX_CHANGE_24H = 25.0
 MAX_DATA_AGE = 60
 
-MIN_SCORE = 80
-MAX_POSITION_PCT = 0.02
+MIN_SCORE = 65
+MAX_POSITION_PCT = 0.01
 RISK_PER_TRADE = 0.0025
 
 STOP_LOSS = 0.015
@@ -94,7 +94,7 @@ def evaluate_alpha_risk(
             if ratio <= 1:
                 reasons.append("NO VOLUME GROWTH")
 
-            if item.get("fusion_signal") != "STRONG WATCH":
+            if item.get("fusion_signal") not in ("STRONG WATCH", "WATCH"):
                 reasons.append("SIGNAL NOT CONFIRMED")
 
             risk_budget = equity * RISK_PER_TRADE
