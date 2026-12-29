@@ -205,3 +205,29 @@ def alpha_panel():
         st.warning(f"Alpha feed: {exc}")
 
 alpha_panel()
+from alpha_intelligence import filter_alpha_tokens
+
+st.divider()
+st.subheader("ALPHA LIQUIDITY FILTER")
+
+@st.fragment(run_every=60)
+def liquidity_panel():
+    try:
+        tokens = load_alpha()
+        selected = filter_alpha_tokens(tokens)
+
+        st.metric("Qualified Tokens", len(selected))
+
+        if selected:
+            st.dataframe(
+                pd.DataFrame(selected),
+                width="stretch",
+                hide_index=True
+            )
+        else:
+            st.warning("No qualified tokens")
+
+    except Exception as exc:
+        st.warning(f"Liquidity filter: {exc}")
+
+liquidity_panel()
