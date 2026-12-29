@@ -175,3 +175,33 @@ def panel():
     payload=dict(version=4,last_marks=e.last_marks,report=e.report(),positions=e.positions,trades=e.trades,curve=e.curve,ids=e.ids,cooldown=e.cooldown)
     st.download_button('Save simulation checkpoint',json.dumps(payload,allow_nan=False),'astre_v5_stage1_state.json','application/json')
 panel()
+# BINANCE ALPHA SCANNER
+from binance_alpha import alpha_scanner
+
+st.divider()
+st.subheader("BINANCE ALPHA SCANNER")
+st.caption("Market monitoring only")
+
+@st.cache_data(ttl=60)
+def load_alpha():
+    return alpha_scanner(limit=30)
+
+@st.fragment(run_every=60)
+def alpha_panel():
+    try:
+        tokens = load_alpha()
+        st.metric("Alpha Tokens", len(tokens))
+
+        if tokens:
+            st.dataframe(
+                pd.DataFrame(tokens),
+                width="stretch",
+                hide_index=True
+            )
+        else:
+            st.warning("No Alpha tokens received")
+
+    except Exception as exc:
+        st.warning(f"Alpha feed: {exc}")
+
+alpha_panel()
