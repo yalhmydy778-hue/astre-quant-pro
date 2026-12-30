@@ -23,4 +23,4 @@ jobs:
           python-version: "3.11"
 
       - name: Run ASTRE Tests
-        run: python -m unittest -v test_alpha_execution test_alpha_signal_fusion test_alpha_integration
+        run: python -m unittest -v test_alpha_execution test_alpha_signal_fusion test_alpha_integration test_alpha_pipeline
