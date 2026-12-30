@@ -99,7 +99,7 @@ class AlphaExecution:
             if key in self.positions or key in sold:
                 continue
 
-            if token.get("risk_status") != "APPROVED":
+            if token.get("risk_status") != "PASS":
                 continue
 
             try:
