@@ -25,4 +25,14 @@ jobs:
           name: astre-alpha-data
           path: alpha_data/*.csv
           if-no-files-found: error
+          retention-days: 30  
+      - name: Run Alpha Multi Backtest
+        run: python alpha_multi_backtest.py alpha_data --capital 10000 --fee 0.001 --slip 0.0005 > alpha_backtest_report.json
+
+      - name: Upload Backtest Report
+        uses: actions/upload-artifact@v4
+        with:
+          name: astre-backtest-report
+          path: alpha_backtest_report.json
+          if-no-files-found: error
           retention-days: 30
