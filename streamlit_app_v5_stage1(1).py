@@ -446,7 +446,22 @@ def risk_panel():
             x for x in results
             if x.get("risk_status") == "BLOCK"
         ]
+        from alpha_execution import AlphaExecution
 
+        if "alpha_executor" not in st.session_state:
+            st.session_state.alpha_executor = AlphaExecution()
+
+        execution = st.session_state.alpha_executor.update(results)
+
+        st.subheader("ALPHA EXECUTION ENGINE")
+
+        st.metric("Paper Equity", execution["equity"])
+        st.metric("Total P&L", execution["total_pnl"])
+        st.metric("Open Positions", execution["open_positions"])
+        st.metric("Total Orders", execution["total_orders"])
+
+        if execution["trades"]:
+            st.dataframe(execution["trades"])
         c1, c2, c3 = st.columns(3)
 
         c1.metric("Risk Analyzed", len(results))
