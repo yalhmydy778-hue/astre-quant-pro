@@ -3,7 +3,7 @@ import unittest
 from alpha_execution import AlphaExecution
 
 
-def token(price=100, status="APPROVED", key="TEST"):
+def token(price=100, status="PASS", key="TEST"):
     return {
         "id": key,
         "coin": key,
