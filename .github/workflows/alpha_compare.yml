@@ -129,7 +129,7 @@ jobs:
           print("\nLive trading:", report["live_trading"])
           print("Independent validation:", report["validation"]["out_of_sample_validated"])
           PY         
-      - name: Display V5.1 Decision Quality
+      - name: Display V5.1 Decision  Quality
         run: |
           python - <<'PY'
           import json
