@@ -3,6 +3,7 @@
 import argparse
 import json
 import math
+
 from collections import Counter
 from pathlib import Path
 
@@ -11,10 +12,11 @@ from alpha_backtest_v2 import backtest as backtest_v2
 from alpha_backtest_v3 import backtest as backtest_v3
 from alpha_backtest_v4 import backtest as backtest_v4
 from alpha_backtest_v4 import PROFILES
+from alpha_backtest_v5 import backtest as backtest_v5
 from alpha_historical_data import load_historical_data
 
 
-VERSION = "2.2.0"
+VERSION = "2.3.0"
 
 
 def summarize(results, capital):
@@ -35,9 +37,11 @@ def summarize(results, capital):
     rejected = Counter()
 
     for result in results:
+
         diagnostics.update(
             result.get("diagnostics", {})
         )
+
         rejected.update(
             result.get("rejection_counts", {})
         )
@@ -46,21 +50,27 @@ def summarize(results, capital):
 
     return {
         "assets": len(results),
+
         "samples": sum(
             r["samples"] for r in results
         ),
+
         "initial_capital": capital,
         "final_equity": round(equity, 4),
         "net_pnl": round(equity - capital, 4),
+
         "return_pct": round(
             100 * (equity / capital - 1), 4
         ),
+
         "realized_pnl": round(realized, 4),
         "closed_trades": trades,
+
         "open_positions": sum(
             bool(r["open_position"])
             for r in results
         ),
+
         "weighted_win_rate_pct": round(
             math.fsum(
                 (r["win_rate_pct"] or 0)
@@ -68,19 +78,148 @@ def summarize(results, capital):
                 for r in results
             ) / trades, 2
         ) if trades else None,
+
         "worst_asset_drawdown_pct": max(
             r["max_drawdown_pct"]
             for r in results
         ),
+
         "diagnostics": dict(diagnostics),
         "rejection_counts": dict(rejected),
+
         "rejection_rates_pct": {
             name: round(
                 100 * count / evaluated, 4
             ) if evaluated else None
             for name, count in rejected.items()
         },
+
         "results": results,
+    }
+
+
+def decision_quality(results):
+
+    trades = []
+    exit_reasons = Counter()
+
+    for result in results:
+
+        trades.extend(
+            result.get("trade_log", [])
+        )
+
+        exit_reasons.update(
+            result.get("exit_reasons", {})
+        )
+
+    wins = [
+        t for t in trades
+        if t["pnl"] > 0
+    ]
+
+    losses = [
+        t for t in trades
+        if t["pnl"] < 0
+    ]
+
+    gross_profit = math.fsum(
+        t["pnl"] for t in wins
+    )
+
+    gross_loss = abs(math.fsum(
+        t["pnl"] for t in losses
+    ))
+
+    count = len(trades)
+
+    average_win = (
+        gross_profit / len(wins)
+        if wins else None
+    )
+
+    average_loss = (
+        gross_loss / len(losses)
+        if losses else None
+    )
+
+    average_duration = (
+        math.fsum(
+            t["exit_time"] - t["entry_time"]
+            for t in trades
+        ) / count
+        if count else None
+    )
+
+    return {
+        "closed_trades": count,
+        "winning_trades": len(wins),
+        "losing_trades": len(losses),
+
+        "breakeven_trades":
+            count - len(wins) - len(losses),
+
+        "win_rate_pct": round(
+            100 * len(wins) / count, 2
+        ) if count else None,
+
+        "gross_profit": round(
+            gross_profit, 8
+        ),
+
+        "gross_loss": round(
+            gross_loss, 8
+        ),
+
+        "average_win": round(
+            average_win, 8
+        ) if average_win is not None else None,
+
+        "average_loss": round(
+            average_loss, 8
+        ) if average_loss is not None else None,
+
+        "payoff_ratio": round(
+            average_win / average_loss, 4
+        ) if (
+            average_win is not None
+            and average_loss
+        ) else None,
+
+        "profit_factor": round(
+            gross_profit / gross_loss, 4
+        ) if gross_loss else None,
+
+        "expectancy": round(
+            (gross_profit - gross_loss) / count, 8
+        ) if count else None,
+
+        "average_entry_score": round(
+            math.fsum(
+                t["entry_score"]
+                for t in trades
+            ) / count, 4
+        ) if count else None,
+
+        "winning_entry_score": round(
+            math.fsum(
+                t["entry_score"]
+                for t in wins
+            ) / len(wins), 4
+        ) if wins else None,
+
+        "losing_entry_score": round(
+            math.fsum(
+                t["entry_score"]
+                for t in losses
+            ) / len(losses), 4
+        ) if losses else None,
+
+        "average_holding_seconds": round(
+            average_duration, 2
+        ) if average_duration is not None else None,
+
+        "exit_reasons": dict(exit_reasons),
     }
 
 
@@ -127,6 +266,7 @@ def multi_backtest(
     diagnostic = []
     experimental = []
     advanced = []
+    intelligent = []
 
     profiles = {
         name: [] for name in PROFILES
@@ -178,8 +318,18 @@ def multi_backtest(
             **common,
         )
 
+        r5 = backtest_v5(
+            rows,
+            **common,
+            score_min=80,
+            confirmations_required=2,
+            cooldown_seconds=600,
+        )
+
         for field in parity_fields:
+
             if r1[field] != r2[field]:
+
                 parity_errors.append({
                     "asset": asset,
                     "field": field,
@@ -212,6 +362,11 @@ def multi_backtest(
             **r4,
         })
 
+        intelligent.append({
+            **metadata,
+            **r5,
+        })
+
         for profile in PROFILES:
 
             result = backtest_v4(
@@ -229,6 +384,11 @@ def multi_backtest(
     v2 = summarize(diagnostic, capital)
     v2_exp = summarize(experimental, capital)
     v3 = summarize(advanced, capital)
+    v5 = summarize(intelligent, capital)
+
+    v5["decision_quality"] = decision_quality(
+        intelligent
+    )
 
     strategies = {
         "v1_original": v1,
@@ -243,6 +403,8 @@ def multi_backtest(
             results,
             capital,
         )
+
+    strategies["v5_intelligent"] = v5
 
     comparison = {
         "additional_closed_trades":
@@ -295,6 +457,50 @@ def multi_backtest(
             ),
         }
 
+    v5_comparison = {}
+
+    for name, baseline in strategies.items():
+
+        if name == "v5_intelligent":
+            continue
+
+        rate_v5 = v5["weighted_win_rate_pct"]
+
+        rate_base = baseline[
+            "weighted_win_rate_pct"
+        ]
+
+        v5_comparison[name] = {
+            "closed_trades_difference":
+                v5["closed_trades"]
+                - baseline["closed_trades"],
+
+            "net_pnl_difference": round(
+                v5["net_pnl"]
+                - baseline["net_pnl"], 4
+            ),
+
+            "return_difference_pct_points": round(
+                v5["return_pct"]
+                - baseline["return_pct"], 4
+            ),
+
+            "win_rate_difference_pct_points": round(
+                rate_v5 - rate_base, 2
+            ) if (
+                rate_v5 is not None
+                and rate_base is not None
+            ) else None,
+
+            "worst_asset_drawdown_difference": round(
+                v5["worst_asset_drawdown_pct"]
+                - baseline["worst_asset_drawdown_pct"],
+                4,
+            ),
+        }
+
+    comparison["v5_intelligent"] = v5_comparison
+
     return {
         "system": "ASTRE QUANT PRO",
         "version": VERSION,
@@ -310,9 +516,17 @@ def multi_backtest(
             "fee": fee,
             "slippage": slip,
             "original_volume_ratio": 1.10,
+
             "experimental_volume_ratio":
                 experimental_volume_ratio,
+
             "v4_profiles": PROFILES,
+
+            "v5_settings": {
+                "score_min": 80,
+                "confirmations_required": 2,
+                "cooldown_seconds": 600,
+            },
         },
 
         "validation": {
@@ -322,7 +536,6 @@ def multi_backtest(
         },
 
         "strategies": strategies,
-
         "comparison": comparison,
 
         "warning": (
