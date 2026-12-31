@@ -270,7 +270,7 @@ def backtest(
 
                 confirmations += 1
 
-                if confirmations >= 2:
+                if confirmations >= 1:
 
                     pending = "BUY"
                     confirmations = 0
@@ -337,7 +337,7 @@ def backtest(
             "window_seconds": window_seconds,
             "max_gap_seconds": max_gap_seconds,
             "volatility_max": volatility_max,
-            "confirmations_required": 2,
+            "confirmations_required": 1,
         },
     }
 
