@@ -13,10 +13,11 @@ from alpha_backtest_v3 import backtest as backtest_v3
 from alpha_backtest_v4 import backtest as backtest_v4
 from alpha_backtest_v4 import PROFILES
 from alpha_backtest_v5 import backtest as backtest_v5
+from alpha_backtest_v51 import backtest as backtest_v51
 from alpha_historical_data import load_historical_data
 
 
-VERSION = "2.3.0"
+VERSION = "2.4.0"
 
 
 def summarize(results, capital):
@@ -267,7 +268,7 @@ def multi_backtest(
     experimental = []
     advanced = []
     intelligent = []
-
+    intelligent_v51 = []
     profiles = {
         name: [] for name in PROFILES
     }
@@ -326,6 +327,14 @@ def multi_backtest(
             cooldown_seconds=600,
         )
 
+        r51 = backtest_v51(
+            rows,
+            **common,
+            score_min=80,
+            confirmations_required=2,
+            cooldown_seconds=600,
+        )
+
         for field in parity_fields:
 
             if r1[field] != r2[field]:
@@ -366,7 +375,10 @@ def multi_backtest(
             **metadata,
             **r5,
         })
-
+        intelligent_v51.append({
+            **metadata,
+            **r51,
+        })
         for profile in PROFILES:
 
             result = backtest_v4(
@@ -389,7 +401,11 @@ def multi_backtest(
     v5["decision_quality"] = decision_quality(
         intelligent
     )
+    v51 = summarize(intelligent_v51, capital)
 
+    v51["decision_quality"] = decision_quality(
+        intelligent_v51
+    )
     strategies = {
         "v1_original": v1,
         "v2_diagnostic": v2,
@@ -405,7 +421,7 @@ def multi_backtest(
         )
 
     strategies["v5_intelligent"] = v5
-
+    strategies["v51_intelligent"] = v51
     comparison = {
         "additional_closed_trades":
             v2_exp["closed_trades"]
@@ -500,6 +516,20 @@ def multi_backtest(
         }
 
     comparison["v5_intelligent"] = v5_comparison
+    comparison["v51_vs_v5"] = {
+        "net_pnl_difference": round(
+            v51["net_pnl"] - v5["net_pnl"], 4
+        ),
+        "closed_trades_difference":
+            v51["closed_trades"] - v5["closed_trades"],
+        "return_difference_pct_points": round(
+            v51["return_pct"] - v5["return_pct"], 4
+        ),
+        "worst_asset_drawdown_difference": round(
+            v51["worst_asset_drawdown_pct"]
+            - v5["worst_asset_drawdown_pct"], 4
+        ),
+    }
 
     return {
         "system": "ASTRE QUANT PRO",
@@ -523,6 +553,11 @@ def multi_backtest(
             "v4_profiles": PROFILES,
 
             "v5_settings": {
+                "score_min": 80,
+                "confirmations_required": 2,
+                "cooldown_seconds": 600,
+            },
+            "v51_settings": {
                 "score_min": 80,
                 "confirmations_required": 2,
                 "cooldown_seconds": 600,
