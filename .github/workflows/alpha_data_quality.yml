@@ -1,0 +1,83 @@
+name: ASTRE Data Quality Diagnostics
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Validate diagnostic engine
+        run: python -m py_compile alpha_data_quality.py
+
+      - name: Analyze historical data
+        run: |
+          mkdir -p reports
+          python alpha_data_quality.py alpha_data \
+            > reports/alpha_data_quality.json
+
+      - name: Display Data Quality Results
+        run: |
+          python - <<'PY'
+          import json
+
+          with open("reports/alpha_data_quality.json") as f:
+              report = json.load(f)
+
+          print("=" * 60)
+          print("ASTRE DATA QUALITY INTELLIGENCE")
+          print("=" * 60)
+
+          print("Assets:", report["assets"])
+          print("Total samples:", report["total_samples"])
+          print("Window seconds:", report["window_seconds"])
+
+          print("\nGAP DISTRIBUTION")
+          print("-" * 50)
+
+          for key, value in report["gap_distribution"].items():
+              print(key, ":", value)
+
+          print("\nDECISION READINESS MATRIX")
+          print("-" * 50)
+
+          for gap, result in report["readiness_summary"].items():
+
+              print("\nMaximum gap:", gap, "seconds")
+              print("Resets:", result["resets"])
+              print("Longest history:", result["longest_history"])
+
+              for minimum in (6, 8, 10, 12):
+                  field = f"ready_{minimum}"
+
+                  print(
+                      f"Ready {minimum}:",
+                      result[field],
+                      "|",
+                      result[field + "_pct"],
+                      "%"
+                  )
+
+          print("\nLive trading:", report["live_trading"])
+          PY
+
+      - name: Upload Data Quality Report
+        uses: actions/upload-artifact@v4
+        with:
+          name: astre-data-quality-report
+          path: reports/alpha_data_quality.json
+          retention-days: 30
+          if-no-files-found: error
