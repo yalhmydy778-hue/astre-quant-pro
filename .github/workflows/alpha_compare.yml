@@ -1,4 +1,4 @@
-name: ASTRE Strategy Comparison V2
+name: ASTRE Strategy Comparison V5
 
 on:
   workflow_dispatch:
@@ -24,8 +24,16 @@ jobs:
         run: |
           python -m py_compile alpha_backtest.py
           python -m py_compile alpha_backtest_v2.py
+          python -m py_compile alpha_backtest_v3.py
+          python -m py_compile alpha_backtest_v4.py
+          python -m py_compile alpha_backtest_v5.py
+          python -m py_compile alpha_decision_engine.py
           python -m py_compile alpha_multi_backtest_v2.py
           python -m py_compile alpha_historical_data.py
+
+      - name: Test V5 Decision Engine
+        run: |
+          python -m unittest -v test_alpha_decision_engine
 
       - name: Check historical data
         run: |
@@ -43,7 +51,7 @@ jobs:
             --experimental-volume-ratio 1.001 \
             > reports/alpha_comparison.json
 
-      - name: Display comparison results
+      - name: Display all strategy results
         run: |
           python - <<'PY'
           import json
@@ -51,11 +59,12 @@ jobs:
           with open("reports/alpha_comparison.json") as f:
               report = json.load(f)
 
-          print("ASTRE QUANT PRO")
-          print("=" * 50)
+          print("ASTRE QUANT PRO - V5")
+          print("=" * 60)
 
           for name, result in report["strategies"].items():
               print("\nStrategy:", name)
+              print("-" * 50)
               print("Assets:", result["assets"])
               print("Samples:", result["samples"])
               print("Equity:", result["final_equity"])
@@ -71,15 +80,65 @@ jobs:
           print("\nValidation:", report["validation"])
           PY
 
+      - name: Display V5 Decision Quality
+        run: |
+          python - <<'PY'
+          import json
+
+          with open("reports/alpha_comparison.json") as f:
+              report = json.load(f)
+
+          v5 = report["strategies"]["v5_intelligent"]
+          quality = v5["decision_quality"]
+
+          print("=" * 60)
+          print("ASTRE V5 - INTELLIGENT DECISION QUALITY")
+          print("=" * 60)
+
+          print("Final equity:", v5["final_equity"])
+          print("Net PnL:", v5["net_pnl"])
+          print("Return %:", v5["return_pct"])
+
+          print("\nTRADE QUALITY")
+          print("-" * 50)
+
+          for key, value in quality.items():
+              print(key, ":", value)
+
+          print("\nENTRY DIAGNOSTICS")
+          print("-" * 50)
+
+          for key, value in v5["diagnostics"].items():
+              print(key, ":", value)
+
+          print("\nREJECTION RATES")
+          print("-" * 50)
+
+          for key, value in v5["rejection_rates_pct"].items():
+              print(key, ":", value)
+
+          print("\nV5 VS PREVIOUS STRATEGIES")
+          print("-" * 50)
+
+          for name, result in report["comparison"]["v5_intelligent"].items():
+              print("\nCompared with:", name)
+
+              for key, value in result.items():
+                  print(key, ":", value)
+
+          print("\nLive trading:", report["live_trading"])
+          print("Independent validation:", report["validation"]["out_of_sample_validated"])
+          PY
+
       - name: Upload comparison report
         uses: actions/upload-artifact@v4
         with:
-          name: astre-strategy-comparison-v2
+          name: astre-strategy-comparison-v5
           path: reports/alpha_comparison.json
           retention-days: 30
           if-no-files-found: error
 
-      - name: Verify original strategy parity
+      - name: Verify strategy integrity
         run: |
           python - <<'PY'
           import json
@@ -90,5 +149,33 @@ jobs:
           if not report["validation"]["v1_v2_parity"]:
               raise SystemExit("V1 and V2 parity check failed")
 
+          if report["live_trading"] is not False:
+              raise SystemExit("Live trading must remain disabled")
+
+          strategies = report["strategies"]
+
+          if len(strategies) != 8:
+              raise SystemExit("Unexpected strategy count")
+
+          if "v5_intelligent" not in strategies:
+              raise SystemExit("V5 strategy missing")
+
+          v5 = strategies["v5_intelligent"]
+          quality = v5["decision_quality"]
+
+          if quality["closed_trades"] != v5["closed_trades"]:
+              raise SystemExit("V5 trade count mismatch")
+
+          if (
+              quality["winning_trades"]
+              + quality["losing_trades"]
+              + quality["breakeven_trades"]
+              != quality["closed_trades"]
+          ):
+              raise SystemExit("V5 trade classification mismatch")
+
           print("V1 and V2 parity check passed")
+          print("All 8 strategies available")
+          print("V5 decision quality report verified")
+          print("Live trading remains disabled")
           PY
