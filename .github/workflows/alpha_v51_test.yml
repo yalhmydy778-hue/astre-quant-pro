@@ -1,0 +1,39 @@
+name: ASTRE V5.1 Integration Tests
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'alpha_backtest_v51.py'
+      - 'alpha_decision_engine_v51.py'
+      - 'test_alpha_v51.py'
+      - '.github/workflows/alpha_v51_test.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test-v51:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Validate Python files
+        run: |
+          python -m py_compile alpha_decision_engine_v51.py
+          python -m py_compile alpha_backtest_v51.py
+          python -m py_compile test_alpha_v51.py
+
+      - name: Run V5.1 Integration Tests
+        run: python -m unittest -v test_alpha_v51
+
+      - name: Confirm test completion
+        run: echo "ASTRE V5.1 integration tests passed"
