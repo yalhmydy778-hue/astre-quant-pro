@@ -1,0 +1,42 @@
+name: ASTRE V5 Decision Engine Tests
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'alpha_decision_engine.py'
+      - 'alpha_backtest_v5.py'
+      - 'test_alpha_decision_engine.py'
+      - '.github/workflows/alpha_v5_test.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test-v5:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Validate Python syntax
+        run: |
+          python -m py_compile alpha_decision_engine.py
+          python -m py_compile alpha_backtest_v5.py
+          python -m py_compile test_alpha_decision_engine.py
+
+      - name: Test intelligent decision engine
+        run: |
+          python -m unittest -v test_alpha_decision_engine
+
+      - name: Confirm test completion
+        run: |
+          echo "ASTRE V5 functional tests passed."
+          echo "Live trading remains disabled."
