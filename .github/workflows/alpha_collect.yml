@@ -30,7 +30,7 @@ jobs:
           python-version: '3.11'
 
       - name: Collect Alpha market data
-        run: python alpha_data_collector.py --directory alpha_data --limit 30 --interval 60 --rounds 10
+        run: python alpha_data_collector.py --directory alpha_data --limit 30 --interval 60 --rounds 14
 
       - name: Upload historical CSV files
         uses: actions/upload-artifact@v4
