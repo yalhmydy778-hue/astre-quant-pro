@@ -17,7 +17,7 @@ def backtest(
     capital=10000,
     fee=0.001,
     slip=0.0005,
-    momentum_min=0.005,
+    momentum_min=0.003,
     volume_ratio=1.001,
     liquidity_min=500000,
     volume_min=1000000,
