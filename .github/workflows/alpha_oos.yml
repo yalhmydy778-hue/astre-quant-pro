@@ -1,0 +1,89 @@
+name: ASTRE Out-of-Sample Validation
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 3 * * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: astre-oos-validation
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          ref: main
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Verify Python files
+        run: |
+          python -m py_compile \
+            alpha_out_of_sample.py \
+            alpha_backtest_v51.py \
+            alpha_decision_engine_v51.py
+
+      - name: Freeze V5.1 baseline
+        run: |
+          if [ ! -f alpha_oos_baseline.json ]; then
+            python alpha_out_of_sample.py freeze
+          else
+            echo "Existing baseline preserved"
+          fi
+
+      - name: Save frozen baseline
+        run: |
+          if [ -n "$(git status --porcelain -- alpha_oos_baseline.json)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add alpha_oos_baseline.json
+            git commit -m "Freeze ASTRE V5.1 OOS baseline"
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi
+
+      - name: Run independent validation
+        run: |
+          mkdir -p reports
+          python alpha_out_of_sample.py validate \
+            > reports/alpha_oos_report.json
+
+      - name: Display validation results
+        run: |
+          cat reports/alpha_oos_report.json
+
+      - name: Verify trading safety
+        run: |
+          python - <<'PY'
+          import json
+
+          with open("reports/alpha_oos_report.json") as f:
+              report = json.load(f)
+
+          assert report["live_trading"] is False
+          assert report["live_trading_approved"] is False
+
+          print("ASTRE SAFETY CHECK PASSED")
+          print("LIVE TRADING DISABLED")
+          PY
+
+      - name: Upload validation report
+        uses: actions/upload-artifact@v4
+        with:
+          name: astre-oos-report
+          path: |
+            reports/alpha_oos_report.json
+            alpha_oos_baseline.json
+          retention-days: 90
