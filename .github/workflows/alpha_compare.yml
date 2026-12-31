@@ -154,11 +154,13 @@ jobs:
 
           strategies = report["strategies"]
 
-          if len(strategies) != 8:
+          if len(strategies) != 9:
               raise SystemExit("Unexpected strategy count")
 
           if "v5_intelligent" not in strategies:
               raise SystemExit("V5 strategy missing")
+          if "v51_intelligent" not in strategies:
+              raise SystemExit("V5.1 strategy missing")
 
           v5 = strategies["v5_intelligent"]
           quality = v5["decision_quality"]
