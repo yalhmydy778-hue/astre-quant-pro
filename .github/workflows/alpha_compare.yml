@@ -1,0 +1,94 @@
+name: ASTRE Strategy Comparison V2
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Validate Python files
+        run: |
+          python -m py_compile alpha_backtest.py
+          python -m py_compile alpha_backtest_v2.py
+          python -m py_compile alpha_multi_backtest_v2.py
+          python -m py_compile alpha_historical_data.py
+
+      - name: Check historical data
+        run: |
+          test -d alpha_data
+          find alpha_data -name '*.csv' | head -20
+
+      - name: Run ASTRE strategy comparison
+        run: |
+          mkdir -p reports
+          python alpha_multi_backtest_v2.py \
+            alpha_data \
+            --capital 10000 \
+            --fee 0.001 \
+            --slip 0.0005 \
+            --experimental-volume-ratio 1.001 \
+            > reports/alpha_comparison.json
+
+      - name: Display comparison results
+        run: |
+          python - <<'PY'
+          import json
+
+          with open("reports/alpha_comparison.json") as f:
+              report = json.load(f)
+
+          print("ASTRE QUANT PRO")
+          print("=" * 50)
+
+          for name, result in report["strategies"].items():
+              print("\nStrategy:", name)
+              print("Assets:", result["assets"])
+              print("Samples:", result["samples"])
+              print("Equity:", result["final_equity"])
+              print("Net PnL:", result["net_pnl"])
+              print("Return %:", result["return_pct"])
+              print("Closed trades:", result["closed_trades"])
+              print("Open positions:", result["open_positions"])
+              print("Win rate:", result["weighted_win_rate_pct"])
+              print("Worst asset drawdown:", result["worst_asset_drawdown_pct"])
+              print("Diagnostics:", result["diagnostics"])
+              print("Rejection rates:", result["rejection_rates_pct"])
+
+          print("\nValidation:", report["validation"])
+          PY
+
+      - name: Upload comparison report
+        uses: actions/upload-artifact@v4
+        with:
+          name: astre-strategy-comparison-v2
+          path: reports/alpha_comparison.json
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Verify original strategy parity
+        run: |
+          python - <<'PY'
+          import json
+
+          with open("reports/alpha_comparison.json") as f:
+              report = json.load(f)
+
+          if not report["validation"]["v1_v2_parity"]:
+              raise SystemExit("V1 and V2 parity check failed")
+
+          print("V1 and V2 parity check passed")
+          PY
