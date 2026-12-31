@@ -9,13 +9,16 @@ from pathlib import Path
 from alpha_backtest import backtest as backtest_v1
 from alpha_backtest_v2 import backtest as backtest_v2
 from alpha_backtest_v3 import backtest as backtest_v3
+from alpha_backtest_v4 import backtest as backtest_v4
+from alpha_backtest_v4 import PROFILES
 from alpha_historical_data import load_historical_data
 
 
-VERSION = "2.1.0"
+VERSION = "2.2.0"
 
 
 def summarize(results, capital):
+
     equity = math.fsum(
         r["final_equity"] for r in results
     )
@@ -88,6 +91,7 @@ def multi_backtest(
     slip=0.0005,
     experimental_volume_ratio=1.001,
 ):
+
     if (
         not all(map(math.isfinite, (
             capital,
@@ -124,6 +128,10 @@ def multi_backtest(
     experimental = []
     advanced = []
 
+    profiles = {
+        name: [] for name in PROFILES
+    }
+
     parity_errors = []
 
     parity_fields = (
@@ -137,6 +145,7 @@ def multi_backtest(
     )
 
     for asset, rows in datasets:
+
         if not rows:
             raise ValueError(
                 f"Empty dataset: {asset}"
@@ -203,19 +212,99 @@ def multi_backtest(
             **r4,
         })
 
+        for profile in PROFILES:
+
+            result = backtest_v4(
+                rows,
+                profile=profile,
+                **common,
+            )
+
+            profiles[profile].append({
+                **metadata,
+                **result,
+            })
+
     v1 = summarize(original, capital)
     v2 = summarize(diagnostic, capital)
     v2_exp = summarize(experimental, capital)
     v3 = summarize(advanced, capital)
+
+    strategies = {
+        "v1_original": v1,
+        "v2_diagnostic": v2,
+        "v2_experimental": v2_exp,
+        "v3_advanced": v3,
+    }
+
+    for profile, results in profiles.items():
+
+        strategies["v4_" + profile] = summarize(
+            results,
+            capital,
+        )
+
+    comparison = {
+        "additional_closed_trades":
+            v2_exp["closed_trades"]
+            - v1["closed_trades"],
+
+        "net_pnl_difference": round(
+            v2_exp["net_pnl"]
+            - v1["net_pnl"], 4
+        ),
+
+        "return_difference_pct_points": round(
+            v2_exp["return_pct"]
+            - v1["return_pct"], 4
+        ),
+
+        "v3_additional_closed_trades":
+            v3["closed_trades"]
+            - v1["closed_trades"],
+
+        "v3_net_pnl_difference": round(
+            v3["net_pnl"]
+            - v1["net_pnl"], 4
+        ),
+
+        "v3_return_difference_pct_points": round(
+            v3["return_pct"]
+            - v1["return_pct"], 4
+        ),
+    }
+
+    for profile in PROFILES:
+
+        name = "v4_" + profile
+        result = strategies[name]
+
+        comparison[name] = {
+            "additional_closed_trades":
+                result["closed_trades"]
+                - v3["closed_trades"],
+
+            "net_pnl_difference": round(
+                result["net_pnl"]
+                - v3["net_pnl"], 4
+            ),
+
+            "return_difference_pct_points": round(
+                result["return_pct"]
+                - v3["return_pct"], 4
+            ),
+        }
 
     return {
         "system": "ASTRE QUANT PRO",
         "version": VERSION,
         "mode": "offline_strategy_comparison",
         "live_trading": False,
+
         "capital_per_asset": round(
             allocation, 4
         ),
+
         "settings": {
             "capital": capital,
             "fee": fee,
@@ -223,42 +312,19 @@ def multi_backtest(
             "original_volume_ratio": 1.10,
             "experimental_volume_ratio":
                 experimental_volume_ratio,
+            "v4_profiles": PROFILES,
         },
+
         "validation": {
             "v1_v2_parity": not parity_errors,
             "parity_errors": parity_errors,
             "out_of_sample_validated": False,
         },
-        "strategies": {
-            "v1_original": v1,
-            "v2_diagnostic": v2,
-            "v2_experimental": v2_exp,
-            "v3_advanced": v3,
-        },
-        "comparison": {
-            "additional_closed_trades":
-                v2_exp["closed_trades"]
-                - v1["closed_trades"],
-            "net_pnl_difference": round(
-                v2_exp["net_pnl"]
-                - v1["net_pnl"], 4
-            ),
-            "return_difference_pct_points": round(
-                v2_exp["return_pct"]
-                - v1["return_pct"], 4
-            ),
-            "v3_additional_closed_trades":
-                v3["closed_trades"]
-                - v1["closed_trades"],
-            "v3_net_pnl_difference": round(
-                v3["net_pnl"]
-                - v1["net_pnl"], 4
-            ),
-            "v3_return_difference_pct_points": round(
-                v3["return_pct"]
-                - v1["return_pct"], 4
-            ),
-        },
+
+        "strategies": strategies,
+
+        "comparison": comparison,
+
         "warning": (
             "Experimental results are in-sample. "
             "Do not use for live trading."
@@ -267,6 +333,7 @@ def multi_backtest(
 
 
 def main():
+
     parser = argparse.ArgumentParser(
         description=__doc__
     )
