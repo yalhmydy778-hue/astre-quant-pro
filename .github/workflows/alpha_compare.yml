@@ -80,55 +80,21 @@ jobs:
           print("\nValidation:", report["validation"])
           PY
 
+     
       - name: Display V5 Decision Quality
         run: |
-          python - <<'PY'
+          python -c '
           import json
-
           with open("reports/alpha_comparison.json") as f:
               report = json.load(f)
-
           v5 = report["strategies"]["v5_intelligent"]
-          quality = v5["decision_quality"]
-
-          print("=" * 60)
           print("ASTRE V5 - INTELLIGENT DECISION QUALITY")
-          print("=" * 60)
-
-          print("Final equity:", v5["final_equity"])
-          print("Net PnL:", v5["net_pnl"])
-          print("Return %:", v5["return_pct"])
-
-          print("\nTRADE QUALITY")
-          print("-" * 50)
-
-          for key, value in quality.items():
-              print(key, ":", value)
-
-          print("\nENTRY DIAGNOSTICS")
-          print("-" * 50)
-
-          for key, value in v5["diagnostics"].items():
-              print(key, ":", value)
-
-          print("\nREJECTION RATES")
-          print("-" * 50)
-
-          for key, value in v5["rejection_rates_pct"].items():
-              print(key, ":", value)
-
-          print("\nV5 VS PREVIOUS STRATEGIES")
-          print("-" * 50)
-
-          for name, result in report["comparison"]["v5_intelligent"].items():
-              print("\nCompared with:", name)
-
-              for key, value in result.items():
-                  print(key, ":", value)
-
-          print("\nLive trading:", report["live_trading"])
-          print("Independent validation:", report["validation"]["out_of_sample_validated"])
-          PY         
+          print(json.dumps(v5, indent=2))
+          print("V5 VS PREVIOUS STRATEGIES")
+          print(json.dumps(report["comparison"]["v5_intelligent"], indent=2))
+          print("Live trading:", report["live_trading"])
+          print("Validation:", report["validation"])
+          ' 
       - name: Display V5.1 Decision  Quality
         run: |
           python - <<'PY'
