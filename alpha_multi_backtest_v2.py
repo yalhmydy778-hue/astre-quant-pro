@@ -1,4 +1,4 @@
-"""ASTRE QUANT PRO - Multi-Asset Comparison V2."""
+"""ASTRE QUANT PRO - Multi-Asset Strategy Comparison."""
 
 import argparse
 import json
@@ -8,10 +8,11 @@ from pathlib import Path
 
 from alpha_backtest import backtest as backtest_v1
 from alpha_backtest_v2 import backtest as backtest_v2
+from alpha_backtest_v3 import backtest as backtest_v3
 from alpha_historical_data import load_historical_data
 
 
-VERSION = "2.0.0"
+VERSION = "2.1.0"
 
 
 def summarize(results, capital):
@@ -121,6 +122,7 @@ def multi_backtest(
     original = []
     diagnostic = []
     experimental = []
+    advanced = []
 
     parity_errors = []
 
@@ -146,7 +148,9 @@ def multi_backtest(
             "slip": slip,
         }
 
-        r1 = backtest_v1(rows, **common)
+        r1 = backtest_v1(
+            rows, **common
+        )
 
         r2 = backtest_v2(
             rows,
@@ -158,6 +162,11 @@ def multi_backtest(
             rows,
             **common,
             volume_ratio=experimental_volume_ratio,
+        )
+
+        r4 = backtest_v3(
+            rows,
+            **common,
         )
 
         for field in parity_fields:
@@ -189,9 +198,15 @@ def multi_backtest(
             **r3,
         })
 
+        advanced.append({
+            **metadata,
+            **r4,
+        })
+
     v1 = summarize(original, capital)
     v2 = summarize(diagnostic, capital)
-    v3 = summarize(experimental, capital)
+    v2_exp = summarize(experimental, capital)
+    v3 = summarize(advanced, capital)
 
     return {
         "system": "ASTRE QUANT PRO",
@@ -217,17 +232,29 @@ def multi_backtest(
         "strategies": {
             "v1_original": v1,
             "v2_diagnostic": v2,
-            "v2_experimental": v3,
+            "v2_experimental": v2_exp,
+            "v3_advanced": v3,
         },
         "comparison": {
             "additional_closed_trades":
-                v3["closed_trades"]
+                v2_exp["closed_trades"]
                 - v1["closed_trades"],
             "net_pnl_difference": round(
-                v3["net_pnl"]
+                v2_exp["net_pnl"]
                 - v1["net_pnl"], 4
             ),
             "return_difference_pct_points": round(
+                v2_exp["return_pct"]
+                - v1["return_pct"], 4
+            ),
+            "v3_additional_closed_trades":
+                v3["closed_trades"]
+                - v1["closed_trades"],
+            "v3_net_pnl_difference": round(
+                v3["net_pnl"]
+                - v1["net_pnl"], 4
+            ),
+            "v3_return_difference_pct_points": round(
                 v3["return_pct"]
                 - v1["return_pct"], 4
             ),
