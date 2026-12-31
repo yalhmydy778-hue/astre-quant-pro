@@ -128,8 +128,37 @@ jobs:
 
           print("\nLive trading:", report["live_trading"])
           print("Independent validation:", report["validation"]["out_of_sample_validated"])
-          PY
+          PY         
+      - name: Display V5.1 Decision Quality
+        run: |
+          python - <<'PY'
+          import json
 
+          with open("reports/alpha_comparison.json") as f:
+              report = json.load(f)
+
+          v51 = report["strategies"]["v51_intelligent"]
+
+          print("=" * 60)
+          print("ASTRE V5.1 - INTELLIGENT DECISION QUALITY")
+          print("=" * 60)
+
+          print("Final equity:", v51["final_equity"])
+          print("Net PnL:", v51["net_pnl"])
+          print("Return %:", v51["return_pct"])
+
+          print("\nTRADE QUALITY")
+          for key, value in v51.get("decision_quality", {}).items():
+              print(key, ":", value)
+
+          print("\nENTRY DIAGNOSTICS")
+          for key, value in v51["diagnostics"].items():
+              print(key, ":", value)
+
+          print("\nREJECTION RATES")
+          for key, value in v51["rejection_rates_pct"].items():
+              print(key, ":", value)
+          PY
       - name: Upload comparison report
         uses: actions/upload-artifact@v4
         with:
@@ -177,7 +206,7 @@ jobs:
               raise SystemExit("V5 trade classification mismatch")
 
           print("V1 and V2 parity check passed")
-          print("All 8 strategies available")
+          print("All 9 strategies available")
           print("V5 decision quality report verified")
           print("Live trading remains disabled")
           PY
