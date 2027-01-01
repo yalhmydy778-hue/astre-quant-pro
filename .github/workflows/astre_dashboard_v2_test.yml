@@ -1,0 +1,55 @@
+name: ASTRE Dashboard V2 Tests
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'astre_dashboard_v2.py'
+      - 'test_astre_dashboard_v2.py'
+      - 'requirements.txt'
+      - '.github/workflows/astre_dashboard_v2_test.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: astre-dashboard-v2-tests
+  cancel-in-progress: false
+
+jobs:
+  dashboard-v2-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+
+      - name: Install dashboard dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Verify Python files
+        run: |
+          python -m py_compile astre_dashboard_v2.py
+          python -m py_compile test_astre_dashboard_v2.py
+
+      - name: Run ASTRE Dashboard V2 Tests
+        run: |
+          python -m unittest test_astre_dashboard_v2 -v
+
+      - name: Dashboard V2 Test Summary
+        run: |
+          echo "ASTRE QUANT PRO V2.0"
+          echo "DASHBOARD TESTS PASSED"
+          echo "BILINGUAL DASHBOARD"
+          echo "READ-ONLY MONITORING"
+          echo "NO LIVE ORDER EXECUTION"
