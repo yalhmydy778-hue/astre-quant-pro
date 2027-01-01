@@ -1209,8 +1209,138 @@ def dashboard():
             st.json(report)
 
     elif page == pages[7]:
+        st.subheader("ASTRE DATA QUALITY CENTER")
+    
+        st.info(tr(
+            "مراقبة جودة البيانات وتغطية السوق",
+            "Data Quality and Market Coverage"
+        ))
+    
+        frozen = int(report.get("assets_frozen") or 0)
+        tested = int(report.get("assets_tested") or 0)
+        samples = report.get("samples")
+        missing = report.get("missing_assets")
+        coverage = tested / frozen if frozen > 0 else 0
+    
+        c1, c2 = st.columns(2)
+    
+        with c1:
+            panel(
+                tr("الأصول المختبرة", "Tested Assets"),
+                f"{tested} / {frozen}"
+            )
+    
+        with c2:
+            panel(
+                tr("عينات البيانات", "Data Samples"),
+                samples if samples is not None else "N/A"
+            )
+    
+        st.divider()
+    
+        st.subheader(tr(
+            "تغطية الأصول في الاختبار",
+            "Validation Asset Coverage"
+        ))
+    
+        if frozen > 0:
+            st.metric(
+                tr("نسبة التغطية", "Coverage"),
+                f"{coverage * 100:.2f}%"
+            )
+            st.progress(min(1.0, max(0.0, coverage)))
+        else:
+            st.warning(tr(
+                "بيانات التغطية غير متوفرة",
+                "Coverage Data Unavailable"
+            ))
+    
+        if missing == [] and frozen > 0 and tested == frozen:
+            st.success(tr(
+                "جميع الأصول المحددة متوفرة",
+                "All Frozen Assets Present"
+            ))
+        elif missing:
+            st.warning(tr(
+                "توجد أصول ناقصة",
+                "Missing Assets Detected"
+            ))
+            st.write(missing)
+        else:
+            st.info(tr(
+                "حالة الأصول غير مؤكدة",
+                "Asset Status Unconfirmed"
+            ))
+    
+        st.divider()
+    
+        st.subheader(tr(
+            "حداثة بيانات السوق",
+            "Market Data Freshness"
+        ))
+    
+        if not market.empty:
+            try:
+                latest = datetime.fromtimestamp(
+                    float(market["timestamp"].max()),
+                    timezone.utc
+                )
+    
+                age = (
+                    datetime.now(timezone.utc) - latest
+                ).total_seconds() / 60
+    
+                st.metric(
+                    tr("عمر آخر عينة بالدقائق", "Latest Sample Age (min)"),
+                    f"{age:.1f}"
+                )
+    
+                st.caption(
+                    latest.strftime("%Y-%m-%d %H:%M:%S UTC")
+                )
+    
+                if age < 0:
+                    st.warning(tr(
+                        "تحقق من توقيت البيانات",
+                        "Check Data Timestamp"
+                    ))
+                elif age > 30:
+                    st.warning(tr(
+                        "بيانات السوق متأخرة",
+                        "Market Data Delayed"
+                    ))
+                else:
+                    st.success(tr(
+                        "آخر عينة ضمن الفترة المتوقعة",
+                        "Latest Sample Within Expected Interval"
+                    ))
+    
+            except Exception:
+                st.warning(tr(
+                    "تعذر تحديد وقت آخر عينة",
+                    "Unable to Determine Latest Sample Time"
+                ))
+        else:
+            st.warning(tr(
+                "بيانات السوق غير متوفرة",
+                "Market Data Unavailable"
+            ))
+    
+        st.divider()
+    
+        st.subheader(tr(
+            "جدول بيانات السوق",
+            "Market Data Table"
+        ))
+    
         market_table(market)
-
+    
+        with st.expander(tr(
+            "التقرير التقني الكامل",
+            "Full Technical Report"
+        )):
+            st.json(report)
+    
     elif page == pages[8]:
         panel(
             tr("وضع النظام", "System Mode"),
