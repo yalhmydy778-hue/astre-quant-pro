@@ -1144,8 +1144,7 @@ def dashboard():
             "Validation Requirements"
         ))
 
-        checks = report.get("checks", {})
-
+        checks = report.get("validation_checks", {})
         labels = {
             "minimum_30_days": tr(
                 "اكتمال 30 يومًا",
