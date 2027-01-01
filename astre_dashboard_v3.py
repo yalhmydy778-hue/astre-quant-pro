@@ -1,0 +1,605 @@
+import json
+import math
+import html
+from pathlib import Path
+from datetime import datetime, timezone
+
+import pandas as pd
+import streamlit as st
+import plotly.graph_objects as go
+
+ROOT = Path(__file__).resolve().parent
+DATA = ROOT / "alpha_data"
+REPORT = ROOT / "reports" / "alpha_oos_report.json"
+BASELINE = ROOT / "alpha_oos_baseline.json"
+
+st.set_page_config(
+    page_title="ASTRE QUANT PRO V3",
+    page_icon="🌐",
+    layout="wide",
+    initial_sidebar_state="expanded"
+)
+
+st.markdown("""
+<style>
+.stApp {
+    background: #050d1c;
+    color: #eaf2ff;
+}
+[data-testid="stHeader"] {
+    background: #050d1c;
+}
+[data-testid="stSidebar"] {
+    background: #091426;
+    border-right: 1px solid #203b59;
+}
+[data-testid="stSidebar"] * {
+    color: #eaf2ff !important;
+}
+.stApp p, .stApp label, .stApp h1,
+.stApp h2, .stApp h3 {
+    color: #eaf2ff !important;
+}
+[data-testid="stMetric"] {
+    background: linear-gradient(145deg,#10243d,#091426);
+    border: 1px solid #244765;
+    border-radius: 12px;
+    padding: 14px;
+}
+[data-testid="stMetricLabel"] * {
+    color: #c1d5ed !important;
+}
+[data-testid="stMetricValue"] {
+    color: #26d9f5 !important;
+    font-size: 23px;
+}
+.block-container {
+    padding: 1.5rem 1rem 2rem;
+    max-width: 1800px;
+}
+.astre-title {
+    color: #24d6f5;
+    font-size: 32px;
+    font-weight: 800;
+    letter-spacing: 2px;
+}
+.astre-panel {
+    background: #0b192d;
+    border: 1px solid #244765;
+    border-radius: 12px;
+    padding: 15px;
+    margin-bottom: 10px;
+    color: #eaf2ff;
+}
+.stButton button {
+    background: #123657;
+    color: white;
+    border: 1px solid #245b83;
+}
+</style>
+""", unsafe_allow_html=True)
+
+
+def read_json(path):
+    try:
+        value = json.loads(
+            path.read_text(encoding="utf-8")
+        )
+        return value if isinstance(value, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def number(value, digits=2):
+    try:
+        value = float(value)
+        if math.isfinite(value):
+            return f"{value:,.{digits}f}"
+    except (ValueError, TypeError):
+        pass
+    return "—"
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def load_market(data_path, baseline_path):
+    baseline = read_json(Path(baseline_path))
+    assets = baseline.get("assets", [])
+
+    if not isinstance(assets, list):
+        return pd.DataFrame()
+
+    frozen = {
+        a for a in assets if isinstance(a, str)
+    }
+
+    if not frozen:
+        return pd.DataFrame()
+
+    records = []
+
+    for path in sorted(Path(data_path).glob("*.csv")):
+        if path.stem not in frozen:
+            continue
+
+        try:
+            df = pd.read_csv(
+                path,
+                usecols=[
+                    "timestamp",
+                    "price",
+                    "volume",
+                    "liquidity",
+                    "change24h"
+                ]
+            )
+
+            for col in df.columns:
+                df[col] = pd.to_numeric(
+                    df[col], errors="coerce"
+                )
+
+            df = df.replace(
+                [float("inf"), float("-inf")],
+                float("nan")
+            ).dropna()
+
+            df = df[
+                (df["price"] > 0)
+                & (df["timestamp"] >= 0)
+                & (df["volume"] >= 0)
+                & (df["liquidity"] >= 0)
+            ]
+
+            if df.empty:
+                continue
+
+            row = df.sort_values(
+                "timestamp"
+            ).iloc[-1].to_dict()
+
+            row["asset"] = path.stem
+            records.append(row)
+
+        except (OSError, ValueError, KeyError):
+            continue
+
+    return pd.DataFrame(records)
+
+
+with st.sidebar:
+    st.markdown(
+        '<div class="astre-title">◈ ASTRE</div>',
+        unsafe_allow_html=True
+    )
+
+    language = st.radio(
+        "Language / اللغة",
+        ["العربية", "English"]
+    )
+
+    ar = language == "العربية"
+
+    def tr(a, e):
+        return a if ar else e
+
+    st.caption("QUANT PRO V3.0")
+
+    pages = [
+        tr("لوحة التحكم", "Dashboard"),
+        tr("رادار السوق", "Market Radar"),
+        tr("الإشارات", "Signals"),
+        tr("الصفقات", "Trades"),
+        tr("إدارة المخاطر", "Risk Management"),
+        tr("الاستراتيجيات", "Strategies"),
+        tr("الاختبار المستقل", "Validation"),
+        tr("جودة البيانات", "Data Quality"),
+        tr("الإعدادات", "Settings")
+    ]
+
+    page = st.radio(
+        tr("القائمة الرئيسية", "Navigation"),
+        pages
+    )
+
+    st.divider()
+
+    st.success(
+        tr("وضع المراقبة التجريبية",
+           "Paper monitoring mode")
+    )
+
+    st.warning(
+        tr("التداول الحقيقي معطل",
+           "Live trading disabled")
+    )
+
+    auto = st.checkbox(
+        tr("تحديث تلقائي", "Auto refresh"),
+        value=True
+    )
+
+    if st.button(tr("تحديث البيانات", "Refresh")):
+        st.cache_data.clear()
+        st.rerun()
+
+
+def panel(title, content):
+    st.markdown(
+        '<div class="astre-panel">'
+        f'<b>{html.escape(str(title))}</b>'
+        f'<p>{html.escape(str(content))}</p>'
+        '</div>',
+        unsafe_allow_html=True
+    )
+
+
+def radar(market):
+    fig = go.Figure()
+
+    for radius in [0.35, 0.65, 1.0]:
+        fig.add_shape(
+            type="circle",
+            x0=-radius,
+            y0=-radius,
+            x1=radius,
+            y1=radius,
+            line=dict(
+                color="#1679b0",
+                width=2
+            )
+        )
+
+    fig.add_trace(go.Scatter(
+        x=[0],
+        y=[0],
+        mode="markers+text",
+        text=["ASTRE"],
+        textposition="middle center",
+        marker=dict(
+            size=85,
+            color="#123d62",
+            line=dict(
+                color="#20dcff",
+                width=3
+            )
+        ),
+        textfont=dict(
+            color="#32dfff",
+            size=16
+        ),
+        hoverinfo="skip"
+    ))
+
+    if not market.empty:
+        selected = market.sort_values(
+            "volume", ascending=False
+        ).head(8)
+
+        for i, (_, row) in enumerate(
+            selected.iterrows()
+        ):
+            angle = (
+                math.pi / 2
+                - 2 * math.pi * i / len(selected)
+            )
+
+            x = math.cos(angle)
+            y = math.sin(angle)
+            change = float(row["change24h"])
+
+            color = (
+                "#00dc98" if change > 0
+                else "#ff526b" if change < 0
+                else "#f4c542"
+            )
+
+            label = (
+                f"{html.escape(str(row['asset']))}"
+                f"<br>${number(row['price'], 6)}"
+                f"<br>{change:+.2f}%"
+            )
+
+            fig.add_annotation(
+                x=x,
+                y=y,
+                text=label,
+                showarrow=False,
+                bgcolor="#0d2037",
+                bordercolor=color,
+                borderwidth=1,
+                borderpad=5,
+                font=dict(
+                    color=color,
+                    size=11
+                )
+            )
+
+    fig.update_layout(
+        height=390,
+        paper_bgcolor="#0b192d",
+        plot_bgcolor="#0b192d",
+        margin=dict(l=5,r=5,t=5,b=5),
+        showlegend=False,
+        xaxis=dict(
+            visible=False,
+            range=[-1.55,1.55]
+        ),
+        yaxis=dict(
+            visible=False,
+            range=[-1.45,1.45],
+            scaleanchor="x"
+        )
+    )
+
+    st.plotly_chart(
+        fig,
+        use_container_width=True,
+        config={"displayModeBar": False}
+    )
+
+
+def market_table(market):
+    if market.empty:
+        st.warning(
+            tr("بيانات السوق غير متوفرة",
+               "Market data unavailable")
+        )
+    else:
+        st.dataframe(
+            market[
+                [
+                    "asset",
+                    "price",
+                    "change24h",
+                    "volume",
+                    "liquidity"
+                ]
+            ],
+            use_container_width=True,
+            hide_index=True
+        )
+
+
+def validation(report):
+    checks = report.get("checks", {})
+
+    if not isinstance(checks, dict) or not checks:
+        st.info(
+            tr("تفاصيل الشروط غير متوفرة",
+               "Validation checks unavailable")
+        )
+        return
+
+    for name, value in checks.items():
+        if value is True:
+            st.success(str(name))
+        elif value is False:
+            st.warning(str(name))
+        else:
+            st.info(str(name))
+
+
+@st.fragment(run_every=60 if auto else None)
+def dashboard():
+    report = read_json(REPORT)
+    baseline = read_json(BASELINE)
+
+    market = load_market(
+        str(DATA), str(BASELINE)
+    )
+
+    st.markdown(
+        '<div class="astre-title">'
+        '◈ ASTRE QUANT PRO'
+        '</div>',
+        unsafe_allow_html=True
+    )
+
+    st.caption(
+        "V3.0 | AI QUANTITATIVE TRADING SYSTEM"
+    )
+
+    if not report:
+        st.warning(
+            tr("تقرير الاختبار غير متوفر",
+               "Validation report unavailable")
+        )
+
+    if page == pages[0]:
+        cols = st.columns(4)
+
+        cols[0].metric(
+            tr("رأس المال الحالي", "Equity"),
+            number(report.get("equity"), 4)
+        )
+
+        cols[1].metric(
+            tr("صافي الربح", "Net P&L"),
+            number(report.get("net_pnl"), 6)
+        )
+
+        cols[2].metric(
+            tr("الصفقات المغلقة", "Closed Trades"),
+            number(report.get("closed_trades"), 0)
+        )
+
+        cols[3].metric(
+            tr("معدل النجاح", "Win Rate %"),
+            number(report.get("win_rate"), 2)
+        )
+
+        cols = st.columns(4)
+
+        cols[0].metric(
+            tr("الأصول المختبرة", "Assets Tested"),
+            number(report.get("assets_tested"), 0)
+        )
+
+        cols[1].metric(
+            tr("معامل الربح", "Profit Factor"),
+            number(report.get("profit_factor"), 4)
+        )
+
+        cols[2].metric(
+            tr("المراكز المفتوحة", "Open Positions"),
+            number(report.get("open_positions"), 0)
+        )
+
+        cols[3].metric(
+            tr("مدة الاختبار بالأيام", "Test Days"),
+            number(report.get("duration_days"), 3)
+        )
+
+        left, right = st.columns([1.15, 1])
+
+        with left:
+            st.subheader(
+                tr("رادار السوق", "ASTRE Radar")
+            )
+            radar(market)
+
+        with right:
+            st.subheader("ASTRE Analysis")
+
+            if not market.empty:
+                up = int(
+                    (market["change24h"] > 0).sum()
+                )
+                down = int(
+                    (market["change24h"] < 0).sum()
+                )
+                strength = up / len(market)
+
+                panel(
+                    tr("نسبة الأصول الصاعدة",
+                       "Rising Assets"),
+                    f"{strength * 100:.1f}%"
+                )
+
+                st.progress(strength)
+
+                a, b = st.columns(2)
+                a.metric(tr("صاعدة", "Rising"), up)
+                b.metric(tr("هابطة", "Falling"), down)
+
+            panel(
+                tr("محرك الاستراتيجية", "Strategy"),
+                report.get("strategy", "—")
+            )
+
+            panel(
+                tr("حالة التنفيذ", "Execution"),
+                tr("مراقبة فقط", "Monitoring only")
+            )
+
+        left, right = st.columns(2)
+
+        with left:
+            st.subheader(
+                tr("حالة الاختبار المستقل",
+                   "Validation Status")
+            )
+            validation(report)
+
+        with right:
+            st.subheader(
+                tr("حالة البيانات", "Data Status")
+            )
+            st.metric(
+                tr("الأصول المتوفرة", "Available Assets"),
+                len(market)
+            )
+            st.metric(
+                tr("العينات", "Samples"),
+                number(report.get("samples"), 0)
+            )
+            st.info(
+                tr("التداول الحقيقي غير مفعل",
+                   "Live execution disabled")
+            )
+
+        st.subheader(
+            tr("مراقبة العملات", "Market Watch")
+        )
+        market_table(market)
+
+    elif page == pages[1]:
+        radar(market)
+        market_table(market)
+
+    elif page == pages[2]:
+        st.subheader(tr("الإشارات", "Signals"))
+        st.info(
+            tr("إشارات المحرك التفصيلية غير مربوطة بعد",
+               "Detailed engine signals not connected")
+        )
+        market_table(market)
+
+    elif page == pages[3]:
+        st.subheader(tr("الصفقات", "Trades"))
+        st.metric(
+            tr("الصفقات المغلقة", "Closed Trades"),
+            number(report.get("closed_trades"), 0)
+        )
+        st.info(
+            tr("سجل الصفقات التفصيلي غير متوفر بعد",
+               "Detailed trade log unavailable")
+        )
+
+    elif page == pages[4]:
+        st.subheader(
+            tr("إدارة المخاطر", "Risk Management")
+        )
+        st.metric(
+            tr("أسوأ سحب لأصل %", "Worst Asset Drawdown %"),
+            number(
+                report.get("worst_asset_drawdown_pct"),
+                4
+            )
+        )
+        st.json(baseline.get("settings", {}))
+
+    elif page == pages[5]:
+        panel(
+            tr("الاستراتيجية المرشحة", "Candidate Strategy"),
+            report.get("strategy", "V5.1")
+        )
+        st.json(baseline.get("settings", {}))
+
+    elif page == pages[6]:
+        validation(report)
+        st.json(report)
+
+    elif page == pages[7]:
+        market_table(market)
+
+    elif page == pages[8]:
+        panel(
+            tr("وضع النظام", "System Mode"),
+            tr("مراقبة تجريبية", "Paper monitoring")
+        )
+
+    st.divider()
+
+    if not market.empty:
+        try:
+            latest = datetime.fromtimestamp(
+                float(market["timestamp"].max()),
+                timezone.utc
+            )
+            st.caption(
+                tr("آخر عينة سوق: ", "Latest market sample: ")
+                + latest.strftime("%Y-%m-%d %H:%M:%S UTC")
+            )
+        except (ValueError, OSError, OverflowError):
+            pass
+
+    st.caption(
+        tr("وقت قراءة الواجهة: ", "Dashboard read time: ")
+        + datetime.now(timezone.utc).strftime(
+            "%Y-%m-%d %H:%M:%S UTC"
+        )
+    )
+
+
+dashboard()
