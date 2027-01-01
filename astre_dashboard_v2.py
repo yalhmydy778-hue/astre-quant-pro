@@ -131,10 +131,10 @@ def utc_time(value):
 
 
 @st.cache_data(ttl=60, show_spinner=False)
-def load_market():
+def load_market(data_path, baseline_path):
     records = []
 
-    baseline = read_json(BASELINE)
+    baseline = read_json(Path(baseline_path))
     assets = baseline.get("assets", [])
 
     frozen = {
@@ -149,7 +149,7 @@ def load_market():
         "change24h"
     ]
 
-    for path in sorted(DATA.glob("*.csv")):
+    for path in sorted(Path(data_path).glob("*.csv")):
 
         if frozen and path.stem not in frozen:
             continue
@@ -356,7 +356,7 @@ st.info(
 def dashboard():
 
     report = load_report()
-    market = load_market()
+    market = load_market(str(DATA), str(BASELINE))
     baseline = read_json(BASELINE)
 
     if not report:
