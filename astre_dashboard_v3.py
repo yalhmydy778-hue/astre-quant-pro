@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 import pandas as pd
 import streamlit as st
 import plotly.graph_objects as go
-
+from astre_signal_center import scan_signals
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "alpha_data"
 REPORT = ROOT / "reports" / "alpha_oos_report.json"
@@ -528,11 +528,84 @@ def dashboard():
         market_table(market)
 
     elif page == pages[2]:
-        st.subheader(tr("الإشارات", "Signals"))
-        st.info(
-            tr("إشارات المحرك التفصيلية غير مربوطة بعد",
-               "Detailed engine signals not connected")
+        st.subheader(
+            tr("مركز الإشارات الذكي", "Intelligent Signal Center")
         )
+
+        st.info(
+            tr("إشارات للمراقبة فقط - التنفيذ معطل",
+               "Monitoring signals only - Execution disabled")
+        )
+
+        try:
+            result = scan_signals(
+                data_path=DATA,
+                baseline_path=BASELINE
+            )
+
+            a, b, c = st.columns(3)
+
+            a.metric(
+                tr("الأصول المراقبة", "Assets Monitored"),
+                result["assets_total"]
+            )
+
+            b.metric(
+                tr("فرص شراء مرشحة", "Buy Candidates"),
+                result["buy_candidates"]
+            )
+
+            c.metric(
+                tr("انتظار", "Waiting"),
+                result["waiting"]
+            )
+
+            records = []
+
+            for s in result["signals"]:
+                records.append({
+                    tr("الأصل", "Asset"):
+                        s["asset"],
+                    tr("الإشارة", "Signal"):
+                        s["decision"],
+                    tr("الدرجة", "Score"):
+                        s.get("score"),
+                    tr("السبب", "Reason"):
+                        s.get("reason"),
+                    tr("التأكيدات", "Confirmations"):
+                        s.get("confirmations"),
+                    tr("السعر", "Price"):
+                        s.get("price"),
+                    tr("الزخم", "Momentum"):
+                        s.get("momentum"),
+                    tr("السيولة", "Liquidity"):
+                        s.get("liquidity"),
+                    tr("التقلب", "Volatility"):
+                        s.get("volatility"),
+                    tr("عمر البيانات بالثواني", "Data Age (s)"):
+                        s.get("data_age_seconds"),
+                    tr("الفلاتر المرفوضة", "Failed Filters"):
+                        ", ".join(s.get("failed_filters", []))
+                })
+
+            st.dataframe(
+                pd.DataFrame(records),
+                use_container_width=True,
+                hide_index=True
+            )
+
+            with st.expander(
+                tr("تفاصيل تحليل المحرك", "Engine Analysis Details")
+            ):
+                st.json(result)
+
+        except Exception as exc:
+            st.error(
+                tr("تعذر تحميل الإشارات",
+                   "Unable to load signals")
+            )
+            st.caption(str(exc))
+
         market_table(market)
 
     elif page == pages[3]:
