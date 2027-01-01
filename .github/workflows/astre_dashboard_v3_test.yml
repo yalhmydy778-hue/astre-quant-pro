@@ -1,0 +1,43 @@
+name: ASTRE Dashboard V3 Tests
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'astre_dashboard_v3.py'
+      - 'test_astre_dashboard_v3.py'
+      - 'requirements.txt'
+      - '.github/workflows/astre_dashboard_v3_test.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  dashboard-v3-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Check Python syntax
+        run: |
+          python -m py_compile astre_dashboard_v3.py
+          python -m py_compile test_astre_dashboard_v3.py
+
+      - name: Run Dashboard V3 Tests
+        run: |
+          python -m unittest test_astre_dashboard_v3 -v
