@@ -594,7 +594,10 @@ def show_open_positions():
         st.error(tr(
             "تعذر تحميل بيانات المراكز المفتوحة",
             "Unable to load open positions"
-        ))def validation(report):
+        ))
+
+
+def validation(report):
     checks = report.get("validation_checks", {})
 
     if not isinstance(checks, dict) or not checks:
