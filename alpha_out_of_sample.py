@@ -205,6 +205,17 @@ def validate(directory, manifest):
 
         results.append(result)
 
+    trade_log = [
+        {**trade, "asset": r["asset"]}
+        for r in results
+        for trade in r["trade_log"]
+    ]
+
+    trade_log.sort(
+        key=lambda trade: trade["exit_time"],
+        reverse=True,
+    )
+
     trades = sum(
         r["closed_trades"]
         for r in results
@@ -323,6 +334,8 @@ def validate(directory, manifest):
         "realized_pnl": round(realized, 8),
 
         "closed_trades": trades,
+        "trade_log": trade_log,
+        
         "winning_trades": wins,
         "losing_trades": losses,
         "open_positions": open_positions,
