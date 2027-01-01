@@ -187,7 +187,7 @@ st.write(
             )
 
             text = " ".join(
-                str(item.value)
+                str(item.value).replace("`", "")
                 for item in app.markdown
             )
 
