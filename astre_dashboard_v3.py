@@ -359,7 +359,149 @@ def market_table(market):
             hide_index=True
         )
 
+def equity_curve(report):
+    st.subheader(tr(
+        "منحنى رأس المال المحقق",
+        "Realized Equity Curve"
+    ))
 
+    trades = report.get("trade_log", [])
+
+    if not isinstance(trades, list) or not trades:
+        st.info(tr(
+            "بانتظار الصفقات المغلقة",
+            "Waiting for closed trades"
+        ))
+        return
+
+    try:
+        capital = float(report["initial_capital"])
+        cutoff = float(report["cutoff_timestamp"])
+
+        if not math.isfinite(capital) or capital <= 0:
+            raise ValueError("Invalid capital")
+
+        if not math.isfinite(cutoff):
+            raise ValueError("Invalid cutoff")
+
+        records = []
+
+        for trade in trades:
+            timestamp = float(trade["exit_time"])
+            pnl = float(trade["pnl"])
+
+            if not all(map(math.isfinite, [timestamp, pnl])):
+                raise ValueError("Invalid trade data")
+
+            if timestamp <= cutoff:
+                raise ValueError("Invalid trade time")
+
+            records.append({
+                "timestamp": timestamp,
+                "pnl": pnl
+            })
+
+        df = pd.DataFrame(records)
+
+        df = df.groupby(
+            "timestamp", as_index=False
+        )["pnl"].sum()
+
+        df = df.sort_values("timestamp")
+
+        df["equity"] = capital + df["pnl"].cumsum()
+
+        start = pd.DataFrame([{
+            "timestamp": cutoff,
+            "pnl": 0.0,
+            "equity": capital
+        }])
+
+        df = pd.concat(
+            [start, df],
+            ignore_index=True
+        )
+
+        df["time"] = pd.to_datetime(
+            df["timestamp"],
+            unit="s",
+            utc=True
+        ).dt.tz_convert("Asia/Riyadh")
+
+        final = float(df["equity"].iloc[-1])
+        profit = final - capital
+        return_pct = 100 * profit / capital
+
+        color = (
+            "#00dc98" if profit >= 0
+            else "#ff526b"
+        )
+
+        st.metric(
+            tr("رأس المال المحقق", "Realized Equity"),
+            f"${final:,.6f}",
+            f"{return_pct:+.6f}%"
+        )
+
+        fig = go.Figure()
+
+        fig.add_trace(go.Scatter(
+            x=df["time"],
+            y=df["equity"],
+            mode="lines",
+            line=dict(
+                color=color,
+                width=3,
+                shape="hv"
+            ),
+            name=tr("رأس المال", "Equity"),
+            hovertemplate=(
+                "%{x}<br>$%{y:.6f}<extra></extra>"
+            )
+        ))
+
+        fig.add_hline(
+            y=capital,
+            line_dash="dot",
+            line_color="#64748b"
+        )
+
+        fig.update_layout(
+            height=310,
+            paper_bgcolor="#0b192d",
+            plot_bgcolor="#0b192d",
+            font=dict(color="#eaf2ff"),
+            margin=dict(l=10, r=10, t=15, b=10),
+            showlegend=False,
+            hovermode="x unified",
+            xaxis=dict(
+                gridcolor="#203b59",
+                title=tr("توقيت السعودية", "Saudi Time")
+            ),
+            yaxis=dict(
+                gridcolor="#203b59",
+                tickprefix="$",
+                tickformat=",.4f",
+                autorange=True
+            )
+        )
+
+        st.plotly_chart(
+            fig,
+            use_container_width=True,
+            config={"displayModeBar": False}
+        )
+
+        st.caption(tr(
+            "الأرباح والخسائر المحققة فقط من الاختبار التجريبي",
+            "Realized paper backtest P&L only"
+        ))
+
+    except (KeyError, ValueError, TypeError, OverflowError):
+        st.warning(tr(
+            "تعذر قراءة بيانات منحنى الأداء",
+            "Unable to read equity curve data"
+        ))
 def validation(report):
     checks = report.get("validation_checks", {})
 
@@ -491,7 +633,7 @@ def dashboard():
                 tr("حالة التنفيذ", "Execution"),
                 tr("مراقبة فقط", "Monitoring only")
             )
-
+        equity_curve(report)
         left, right = st.columns(2)
 
         with left:
