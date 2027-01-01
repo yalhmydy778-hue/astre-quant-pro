@@ -1103,8 +1103,111 @@ def dashboard():
             st.json(baseline.get("settings", {}))
 
     elif page == pages[6]:
-        validation(report)
-        st.json(report)
+        st.subheader("ASTRE VALIDATION CENTER")
+
+        st.info(tr(
+            "الاختبار المستقل للاستراتيجية V5.1",
+            "V5.1 Independent Validation"
+        ))
+
+        days = float(report.get("duration_days") or 0)
+        trades = int(report.get("closed_trades") or 0)
+
+        c1, c2 = st.columns(2)
+
+        with c1:
+            st.metric(
+                tr("أيام الاختبار", "Testing Days"),
+                f"{days:.2f} / 30"
+            )
+            st.progress(min(1.0, max(0.0, days / 30)))
+            st.caption(
+                tr("الأيام المتبقية", "Remaining Days")
+                + f": {max(0, 30 - days):.2f}"
+            )
+
+        with c2:
+            st.metric(
+                tr("الصفقات المغلقة", "Closed Trades"),
+                f"{trades} / 100"
+            )
+            st.progress(min(1.0, max(0.0, trades / 100)))
+            st.caption(
+                tr("الصفقات المتبقية", "Remaining Trades")
+                + f": {max(0, 100 - trades)}"
+            )
+
+        st.divider()
+
+        st.subheader(tr(
+            "شروط الاعتماد",
+            "Validation Requirements"
+        ))
+
+        checks = report.get("checks", {})
+
+        labels = {
+            "minimum_30_days": tr(
+                "اكتمال 30 يومًا",
+                "Minimum 30 Days"
+            ),
+            "minimum_100_closed_trades": tr(
+                "إغلاق 100 صفقة",
+                "Minimum 100 Closed Trades"
+            ),
+            "positive_net_pnl": tr(
+                "صافي ربح إيجابي",
+                "Positive Net Profit"
+            ),
+            "positive_expectancy": tr(
+                "متوسط عائد إيجابي للصفقة",
+                "Positive Expectancy"
+            ),
+            "profit_factor_above_1_2": tr(
+                "معامل ربح أكبر من 1.2",
+                "Profit Factor Above 1.2"
+            ),
+            "all_frozen_assets_present": tr(
+                "توفر جميع الأصول المحددة",
+                "All Frozen Assets Present"
+            )
+        }
+
+        passed = sum(
+            checks.get(key) is True
+            for key in labels
+        )
+
+        st.metric(
+            tr("الشروط المجتازة", "Passed Requirements"),
+            f"{passed} / 6"
+        )
+
+        st.progress(passed / 6)
+
+        for key, label in labels.items():
+            if checks.get(key) is True:
+                st.success(label)
+            elif checks.get(key) is False:
+                st.warning(label)
+            else:
+                st.info(label + tr(
+                    " - غير متوفر",
+                    " - Unavailable"
+                ))
+
+        st.divider()
+
+        st.warning(tr(
+            "التداول الحقيقي غير معتمد",
+            "Live Trading Not Approved"
+        ))
+
+        with st.expander(tr(
+            "التقرير التقني الكامل",
+            "Full Technical Report"
+        )):
+            st.json(report)
 
     elif page == pages[7]:
         market_table(market)
