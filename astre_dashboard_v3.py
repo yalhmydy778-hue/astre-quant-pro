@@ -955,17 +955,78 @@ def dashboard():
             ))
 
     elif page == pages[4]:
-        st.subheader(
-            tr("إدارة المخاطر", "Risk Management")
-        )
-        st.metric(
-            tr("أسوأ سحب لأصل %", "Worst Asset Drawdown %"),
-            number(
-                report.get("worst_asset_drawdown_pct"),
-                4
+        st.subheader("ASTRE RISK CENTER")
+
+        st.info(tr(
+        "مراقبة المخاطر التجريبية فقط",
+            "Paper Trading Risk Monitoring Only"
+        ))
+    
+        settings = baseline.get("settings", {})
+    
+        c1, c2 = st.columns(2)
+    
+        with c1:
+            st.metric(
+                tr("أسوأ تراجع لأصل %", "Worst Asset Drawdown %"),
+                number(report.get("worst_asset_drawdown_pct"), 4)
             )
+    
+        with c2:
+            st.metric(
+                tr("المراكز المفتوحة", "Open Positions"),
+                report.get("open_positions", "N/A")
+            )
+    
+        st.divider()
+    
+        st.subheader(tr(
+            "إعدادات الحماية",
+            "Protection Settings"
+        ))
+    
+        risk_rows = []
+    
+        for key, ar, en, scale, unit in [
+            ("position_pct", "حجم الصفقة من مخصص الأصل", "Asset Position Size", 100, "%"),
+            ("fee", "رسوم التداول", "Trading Fee", 100, "%"),
+            ("slip", "الانزلاق السعري", "Slippage", 100, "%"),
+            ("score_min", "قوة الإشارة المطلوبة", "Minimum Signal Score", 1, ""),
+            ("confirmations_required", "تأكيدات الدخول", "Entry Confirmations", 1, ""),
+            ("cooldown_seconds", "الانتظار بعد الخسارة", "Loss Cooldown", 1/60, "min"),
+            ("window_seconds", "نافذة التحليل", "Analysis Window", 1/60, "min"),
+            ("max_gap_seconds", "أقصى فجوة للبيانات", "Maximum Data Gap", 1/60, "min"),
+        ]:
+            value = settings.get(key)
+    
+            risk_rows.append({
+                tr("المؤشر", "Indicator"): tr(ar, en),
+                tr("القيمة", "Value"): (
+                    f"{value * scale:g} {unit}"
+                    if isinstance(value, (int, float))
+                    else "N/A"
+                )
+            })
+    
+        st.dataframe(
+            pd.DataFrame(risk_rows),
+            hide_index=True
         )
-        st.json(baseline.get("settings", {}))
+    
+        st.divider()
+    
+        show_open_positions()
+    
+        st.warning(tr(
+            "التداول الحقيقي غير معتمد. الاختبار المستقل مستمر.",
+            "Live trading is not approved. Validation continues."
+        ))
+    
+        with st.expander(tr(
+            "الإعدادات التقنية",
+            "Technical Settings"
+        )):
+            st.json(settings)
 
     elif page == pages[5]:
         panel(
