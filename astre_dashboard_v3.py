@@ -361,7 +361,7 @@ def market_table(market):
 
 
 def validation(report):
-    checks = report.get("checks", {})
+    checks = report.get("validation_checks", {})
 
     if not isinstance(checks, dict) or not checks:
         st.info(
@@ -410,7 +410,7 @@ def dashboard():
 
         cols[0].metric(
             tr("رأس المال الحالي", "Equity"),
-            number(report.get("equity"), 4)
+            number(report.get("final_equity"), 4)
         )
 
         cols[1].metric(
@@ -425,7 +425,7 @@ def dashboard():
 
         cols[3].metric(
             tr("معدل النجاح", "Win Rate %"),
-            number(report.get("win_rate"), 2)
+            number(report.get("win_rate_pct"), 2)
         )
 
         cols = st.columns(4)
