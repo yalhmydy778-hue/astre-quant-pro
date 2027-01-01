@@ -1,0 +1,38 @@
+name: ASTRE Position Monitor Tests
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'astre_position_monitor.py'
+      - 'test_astre_position_monitor.py'
+      - 'alpha_out_of_sample.py'
+      - 'alpha_backtest_v51.py'
+      - 'alpha_decision_engine_v51.py'
+      - '.github/workflows/astre_position_test.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Check Python syntax
+        run: |
+          python -m py_compile astre_position_monitor.py
+          python -m py_compile test_astre_position_monitor.py
+
+      - name: Run Position Monitor Tests
+        run: |
+          python -m unittest test_astre_position_monitor -v
