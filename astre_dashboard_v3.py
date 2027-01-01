@@ -1029,11 +1029,78 @@ def dashboard():
             st.json(settings)
 
     elif page == pages[5]:
+        st.subheader("ASTRE STRATEGY CENTER")
+
         panel(
             tr("الاستراتيجية المرشحة", "Candidate Strategy"),
             report.get("strategy", "V5.1")
         )
-        st.json(baseline.get("settings", {}))
+
+        st.info(tr(
+            "الاستراتيجية قيد الاختبار المستقل",
+            "Strategy Under Independent Validation"
+        ))
+
+        c1, c2 = st.columns(2)
+
+        with c1:
+            st.metric(
+                tr("الصفقات المغلقة", "Closed Trades"),
+                number(report.get("closed_trades"), 0)
+            )
+            st.metric(
+                tr("معامل الربح", "Profit Factor"),
+                number(report.get("profit_factor"), 4)
+            )
+
+        with c2:
+            st.metric(
+                tr("معدل النجاح %", "Win Rate %"),
+                number(report.get("win_rate_pct"), 2)
+            )
+            st.metric(
+                tr("صافي الربح", "Net Profit"),
+                number(report.get("net_pnl"), 6)
+            )
+
+        st.divider()
+
+        st.subheader(tr(
+            "تقدم الاختبار المستقل",
+            "Independent Validation Progress"
+        ))
+
+        days = float(report.get("duration_days") or 0)
+        trades = int(report.get("closed_trades") or 0)
+
+        st.caption(tr(
+            f"مدة الاختبار: {days:.3f} من 30 يومًا",
+            f"Duration: {days:.3f} / 30 days"
+        ))
+
+        st.progress(min(1.0, max(0.0, days / 30)))
+
+        st.caption(tr(
+            f"الصفقات المغلقة: {trades} من 100",
+            f"Closed trades: {trades} / 100"
+        ))
+
+        st.progress(min(1.0, max(0.0, trades / 100)))
+
+        st.divider()
+
+        validation(report)
+
+        st.warning(tr(
+            "التداول الحقيقي غير معتمد",
+            "Live Trading Not Approved"
+        ))
+
+        with st.expander(tr(
+            "إعدادات الاستراتيجية",
+            "Strategy Settings"
+        )):
+            st.json(baseline.get("settings", {}))
 
     elif page == pages[6]:
         validation(report)
