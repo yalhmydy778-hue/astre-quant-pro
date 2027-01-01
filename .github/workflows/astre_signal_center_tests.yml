@@ -1,0 +1,42 @@
+name: ASTRE Signal Center Tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'astre_signal_center.py'
+      - 'test_astre_signal_center.py'
+      - 'alpha_decision_engine_v51.py'
+      - 'alpha_decision_engine.py'
+      - '.github/workflows/astre_signal_center_tests.yml'
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  signal-center-tests:
+
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 5
+
+    steps:
+
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Validate Python files
+        run: |
+          python -m py_compile astre_signal_center.py
+          python -m py_compile test_astre_signal_center.py
+
+      - name: Run Signal Center Tests
+        run: |
+          python -m unittest test_astre_signal_center -v
