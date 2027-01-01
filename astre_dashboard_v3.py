@@ -609,15 +609,112 @@ def dashboard():
         market_table(market)
 
     elif page == pages[3]:
-        st.subheader(tr("الصفقات", "Trades"))
-        st.metric(
+        st.subheader(tr("سجل الصفقات", "Trade History"))
+
+        st.info(tr(
+            "صفقات الاختبار التجريبي فقط",
+            "Paper backtest trades only"
+        ))
+
+        a, b, c, d = st.columns(4)
+
+        a.metric(
             tr("الصفقات المغلقة", "Closed Trades"),
             number(report.get("closed_trades"), 0)
         )
-        st.info(
-            tr("سجل الصفقات التفصيلي غير متوفر بعد",
-               "Detailed trade log unavailable")
+
+        b.metric(
+            tr("الصفقات الرابحة", "Winning Trades"),
+            number(report.get("winning_trades"), 0)
         )
+
+        c.metric(
+            tr("الصفقات الخاسرة", "Losing Trades"),
+            number(report.get("losing_trades"), 0)
+        )
+
+        d.metric(
+            tr("الربح المحقق", "Realized P&L"),
+            number(report.get("realized_pnl"), 6)
+        )
+
+        trades = report.get("trade_log", [])
+
+        if isinstance(trades, list) and trades:
+
+            df = pd.DataFrame(trades)
+
+            for col in ["entry_time", "exit_time"]:
+                df[col] = pd.to_datetime(
+                    df[col],
+                    unit="s",
+                    utc=True,
+                    errors="coerce"
+                ).dt.tz_convert("Asia/Riyadh")
+
+                df[col] = df[col].dt.strftime(
+                    "%Y-%m-%d %H:%M:%S"
+                )
+
+            reasons = {
+                "trend_reversal": tr(
+                    "انعكاس الاتجاه", "Trend Reversal"
+                ),
+                "adaptive_stop_loss": tr(
+                    "وقف الخسارة الذكي", "Adaptive Stop Loss"
+                ),
+                "trailing_profit": tr(
+                    "حماية الأرباح", "Trailing Profit"
+                ),
+                "take_profit": tr(
+                    "جني الأرباح", "Take Profit"
+                )
+            }
+
+            df["exit_reason"] = df["exit_reason"].apply(
+                lambda x: reasons.get(x, x)
+            )
+
+            columns = {
+                "asset": tr("العملة", "Asset"),
+                "entry_time": tr("وقت الدخول", "Entry Time"),
+                "exit_time": tr("وقت الخروج", "Exit Time"),
+                "entry_price": tr("سعر الشراء", "Entry Price"),
+                "exit_price": tr("سعر البيع", "Exit Price"),
+                "entry_score": tr("درجة الدخول", "Entry Score"),
+                "pnl": tr("الربح والخسارة $", "P&L $"),
+                "return_pct": tr("العائد %", "Return %"),
+                "exit_reason": tr("سبب الإغلاق", "Exit Reason")
+            }
+
+            df = df[list(columns)].rename(columns=columns)
+
+            def pnl_color(value):
+                if value > 0:
+                    return "color: #00dc98"
+                if value < 0:
+                    return "color: #ff526b"
+                return "color: #f4c542"
+
+            styled = df.style.map(
+                pnl_color,
+                subset=[
+                    tr("الربح والخسارة $", "P&L $"),
+                    tr("العائد %", "Return %")
+                ]
+            )
+
+            st.dataframe(
+                styled,
+                use_container_width=True,
+                hide_index=True
+            )
+
+        else:
+            st.info(tr(
+                "لا يوجد سجل صفقات متوفر",
+                "No trade history available"
+            ))
 
     elif page == pages[4]:
         st.subheader(
