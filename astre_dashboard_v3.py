@@ -8,6 +8,7 @@ import pandas as pd
 import streamlit as st
 import plotly.graph_objects as go
 from astre_signal_center import scan_signals
+from astre_position_monitor import monitor_positions
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "alpha_data"
 REPORT = ROOT / "reports" / "alpha_oos_report.json"
@@ -502,7 +503,98 @@ def equity_curve(report):
             "تعذر قراءة بيانات منحنى الأداء",
             "Unable to read equity curve data"
         ))
-def validation(report):
+def show_open_positions():
+
+    st.subheader(tr(
+        "المراكز المفتوحة",
+        "Open Positions"
+    ))
+
+    try:
+        result = monitor_positions(
+            data_path=DATA,
+            baseline_path=BASELINE,
+        )
+
+        if result["live_trading"] is not False:
+            raise ValueError("Unsafe trading mode")
+
+        col1, col2 = st.columns(2)
+
+        col1.metric(
+            tr("المراكز المفتوحة", "Open Positions"),
+            result["open_positions"],
+        )
+
+        col2.metric(
+            tr("الربح غير المحقق", "Unrealized P&L"),
+            f"${result['total_unrealized_pnl']:,.6f}",
+        )
+
+        st.caption(tr(
+            "مراقبة تجريبية فقط - التداول الحقيقي معطل",
+            "Paper monitoring only - Live trading disabled"
+        ))
+
+        if result["missing_assets"]:
+            st.warning(tr(
+                "بيانات بعض الأصول غير متوفرة",
+                "Some asset data is unavailable"
+            ))
+
+        if not result["positions"]:
+            st.info(tr(
+                "لا توجد مراكز مفتوحة في البيانات المتاحة",
+                "No open positions in available data"
+            ))
+            return
+
+        records = []
+
+        for position in result["positions"]:
+
+            records.append({
+                tr("الأصل", "Asset"):
+                    position["asset"],
+
+                tr("الحالة", "Status"):
+                    tr("مفتوح", "OPEN"),
+
+                tr("سعر السوق", "Market Price"):
+                    position["market_price"],
+
+                tr("الربح غير المحقق", "Unrealized P&L"):
+                    position["unrealized_pnl"],
+
+                tr("الإشارة المعلقة", "Pending Signal"):
+                    position["pending_signal"] or "-",
+
+                tr("آخر عينة", "Last Sample"):
+                    pd.to_datetime(
+                        position["timestamp"],
+                        unit="s",
+                        utc=True,
+                    ).tz_convert(
+                        "Asia/Riyadh"
+                    ).strftime("%Y-%m-%d %H:%M:%S"),
+            })
+
+        st.dataframe(
+            pd.DataFrame(records),
+            use_container_width=True,
+            hide_index=True,
+        )
+
+        st.caption(tr(
+            "سعر الدخول والكمية غير متاحين حاليًا",
+            "Entry price and quantity currently unavailable"
+        ))
+
+    except Exception:
+        st.error(tr(
+            "تعذر تحميل بيانات المراكز المفتوحة",
+            "Unable to load open positions"
+        ))def validation(report):
     checks = report.get("validation_checks", {})
 
     if not isinstance(checks, dict) or not checks:
@@ -634,6 +726,7 @@ def dashboard():
                 tr("مراقبة فقط", "Monitoring only")
             )
         equity_curve(report)
+        show_open_positions()
         left, right = st.columns(2)
 
         with left:
