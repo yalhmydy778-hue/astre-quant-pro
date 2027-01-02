@@ -1,0 +1,88 @@
+name: ASTRE Collector V4 Field Test
+
+on:
+  push:
+    branches:
+      - astre-collector-v4
+    paths:
+      - '.github/workflows/alpha_collector_v4_field_test.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  field-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout V4 code
+        uses: actions/checkout@v5
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+
+      - name: Validate Python files
+        run: |
+          python -m py_compile alpha_data_collector.py binance_alpha.py
+          python -m unittest test_alpha_data_collector -v
+
+      - name: Run isolated market collection
+        run: |
+          echo "ASTRE V4 FIELD TEST"
+          echo "LIVE TRADING DISABLED"
+          python alpha_data_collector.py \
+            --directory field_test_data \
+            --limit 41 \
+            --interval 60 \
+            --rounds 10
+
+      - name: Validate collected data
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from alpha_data_collector import load_frozen_assets
+          from alpha_historical_data import load_historical_data
+
+          assets = load_frozen_assets()
+          files = list(Path("field_test_data").glob("*.csv"))
+          total = 0
+          gaps = 0
+
+          assert len(assets) == 41
+          assert {p.stem for p in files} == assets
+
+          for path in sorted(files):
+              rows = load_historical_data(path)
+              total += len(rows)
+
+              for a, b in zip(rows, rows[1:]):
+                  if b["timestamp"] - a["timestamp"] > 90:
+                      gaps += 1
+
+              assert len(rows) == 10, path.name
+
+          print("ASTRE V4 FIELD TEST RESULTS")
+          print(f"Assets: {len(files)}/41")
+          print(f"Samples: {total}/410")
+          print(f"Gaps over 90 seconds: {gaps}")
+          print(f"Coverage: {total / 410 * 100:.2f}%")
+          print("Live trading: False")
+
+          assert total == 410
+          assert gaps == 0
+
+          print("FIELD TEST PASSED")
+          PY
+
+      - name: Upload isolated test data
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: astre-v4-field-test
+          path: field_test_data/
+          if-no-files-found: warn
+          retention-days: 7

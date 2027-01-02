@@ -1,0 +1,43 @@
+name: ASTRE Collector V4 Tests
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - astre-collector-v4
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+
+      - name: Validate Python files
+        run: |
+          python -m py_compile binance_alpha.py
+          python -m py_compile alpha_data_collector.py
+          python -m py_compile alpha_historical_data.py
+          python -m py_compile test_alpha_data_collector.py
+
+      - name: Run Collector V4 Tests
+        run: |
+          python -m unittest test_alpha_data_collector -v
+
+      - name: Test Summary
+        run: |
+          echo "ASTRE COLLECTOR TESTS PASSED"
+          echo "LIVE TRADING DISABLED"
