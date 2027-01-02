@@ -2,7 +2,13 @@
 
 import streamlit as st
 
-import astre_dashboard_v3
+import runpy
+from pathlib import Path
+
+runpy.run_path(
+    str(Path(__file__).resolve().parent / "astre_dashboard_v3.py"),
+    run_name="__main__"
+)
 
 st.markdown("""
 <style>
