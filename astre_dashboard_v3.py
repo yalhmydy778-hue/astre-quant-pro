@@ -760,7 +760,140 @@ def dashboard():
             tr("مراقبة العملات", "Market Watch")
         )
         market_table(market)
+        st.divider()
 
+        st.subheader(tr(
+            "مركز الإشارات الذكي",
+            "Intelligent Signal Center"
+        ))
+
+        try:
+            result = scan_signals(
+                data_path=DATA,
+                baseline_path=BASELINE
+            )
+
+            a, b, c = st.columns(3)
+
+            a.metric(
+                tr("الأصول المراقبة", "Monitored Assets"),
+                result["assets_total"]
+            )
+
+            b.metric(
+                tr("فرص الشراء", "Buy Candidates"),
+                result["buy_candidates"]
+            )
+
+            c.metric(
+                tr("الانتظار", "Waiting"),
+                result["waiting"]
+            )
+
+            st.dataframe(
+                pd.DataFrame(result["signals"]),
+                use_container_width=True,
+                hide_index=True
+            )
+
+        except Exception:
+            st.warning(tr(
+                "تعذر تحميل الإشارات",
+                "Signals unavailable"
+            ))
+
+        st.divider()
+
+        st.subheader(tr(
+            "مراقبة المخاطر",
+            "Risk Monitoring"
+        ))
+
+        a, b, c = st.columns(3)
+
+        a.metric(
+            tr("أسوأ تراجع لأصل %", "Worst Asset Drawdown %"),
+            number(report.get("worst_asset_drawdown_pct"), 4)
+        )
+
+        b.metric(
+            tr("متوسط عائد الصفقة", "Expectancy"),
+            number(report.get("expectancy"), 6)
+        )
+
+        c.metric(
+            tr("معامل الربح", "Profit Factor"),
+            number(report.get("profit_factor"), 4)
+        )
+
+        st.warning(tr(
+            "التداول الحقيقي معطل",
+            "Live Trading Disabled"
+        ))
+
+        st.divider()
+
+        st.subheader(tr(
+            "سجل الصفقات المغلقة",
+            "Closed Trade History"
+        ))
+
+        trades = report.get("trade_log", [])
+
+        if isinstance(trades, list) and trades:
+            st.dataframe(
+                pd.DataFrame(trades),
+                use_container_width=True,
+                hide_index=True
+            )
+        else:
+            st.info(tr(
+                "لا توجد صفقات متوفرة",
+                "No trades available"
+            ))
+
+        st.divider()
+
+        st.subheader(tr(
+            "حداثة بيانات السوق",
+            "Market Data Freshness"
+        ))
+
+        if not market.empty:
+            latest = datetime.fromtimestamp(
+                float(market["timestamp"].max()),
+                timezone.utc
+            )
+
+            age = (
+                datetime.now(timezone.utc) - latest
+            ).total_seconds() / 60
+
+            st.metric(
+                tr("عمر أحدث عينة بالدقائق", "Latest Sample Age (min)"),
+                f"{age:.1f}"
+            )
+
+            st.caption(
+                latest.strftime("%Y-%m-%d %H:%M:%S UTC")
+            )
+
+            if 0 <= age <= 30:
+                st.success(tr(
+                    "أحدث عينة ضمن الفترة المتوقعة",
+                    "Latest sample within expected interval"
+                ))
+            else:
+                st.warning(tr(
+                    "تحقق من حداثة البيانات",
+                    "Check market data freshness"
+                ))
+
+        else:
+            st.warning(tr(
+                "بيانات السوق غير متوفرة",
+                "Market data unavailable"
+            ))
     elif page == pages[1]:
         radar(market)
         market_table(market)
