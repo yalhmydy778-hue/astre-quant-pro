@@ -1,0 +1,53 @@
+name: ASTRE Dashboard V4 Tests
+
+on:
+  push:
+    branches:
+      - astre-dashboard-v4
+    paths:
+      - astre_dashboard_v4.py
+      - .github/workflows/astre_dashboard_v4_test.yml
+      - requirements.txt
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dashboard-v4-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Validate Dashboard V4 syntax
+        run: |
+          python -m py_compile astre_dashboard_v4.py
+
+      - name: Test Dashboard V4 startup
+        run: |
+          python - <<'PY'
+          from streamlit.testing.v1 import AppTest
+
+          app = AppTest.from_file(
+              "astre_dashboard_v4.py",
+              default_timeout=60
+          )
+          app.run()
+
+          assert not app.exception, str(app.exception)
+
+          print("ASTRE DASHBOARD V4 STARTUP PASSED")
+          PY
