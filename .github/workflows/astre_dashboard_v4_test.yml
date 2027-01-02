@@ -6,6 +6,10 @@ on:
       - astre-dashboard-v4
     paths:
       - astre_dashboard_v4.py
+      - astre_dashboard_v3.py
+      - astre_signal_center.py
+      - astre_position_monitor.py
+      - .streamlit/config.toml
       - .github/workflows/astre_dashboard_v4_test.yml
       - requirements.txt
   workflow_dispatch:
@@ -35,6 +39,9 @@ jobs:
       - name: Validate Dashboard V4 syntax
         run: |
           python -m py_compile astre_dashboard_v4.py
+          python -m py_compile astre_dashboard_v3.py
+          python -m py_compile astre_signal_center.py
+          python -m py_compile astre_position_monitor.py
 
       - name: Test Dashboard V4 startup
         run: |
