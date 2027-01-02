@@ -89,7 +89,27 @@ jobs:
 
           echo "Unable to save after 3 attempts"
           exit 1
+      - name: Sync ASTRE V4 Market Data
+        shell: bash
+        run: |
+          set -euo pipefail
 
+          git fetch origin main astre-dashboard-v4
+
+          git switch -c sync-v4 origin/astre-dashboard-v4
+
+          git restore --source=origin/main -- alpha_data/
+
+          git add alpha_data/
+
+          if git diff --cached --quiet; then
+            echo "V4 market data already synchronized"
+          else
+            git commit -m "Sync ASTRE V4 market data"
+            git push origin HEAD:astre-dashboard-v4
+          fi
+
+          git switch main
       - name: Run Alpha Multi Backtest
         run: |
           python alpha_multi_backtest.py alpha_data --capital 10000 --fee 0.001 --slip 0.0005 > alpha_backtest_report.json
