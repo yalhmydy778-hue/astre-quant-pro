@@ -261,23 +261,20 @@ hr {
 </style>
 """, unsafe_allow_html=True)
 
-st.sidebar.markdown("""
-<div class="astre-v4-status">
-
-    <div class="astre-v4-brand">
-        ◈ ASTRE V4.0
-    </div>
-
-    <div class="astre-v4-mode">
-        ● PAPER MONITORING
-    </div>
-
-    <div class="astre-v4-lock">
-        LIVE TRADING DISABLED
-    </div>
-
-</div>
-""", unsafe_allow_html=True)
+st.sidebar.markdown(
+    '<div class="astre-v4-status">'
+    '<div class="astre-v4-brand">'
+    '◈ ASTRE V4.0'
+    '</div>'
+    '<div class="astre-v4-mode">'
+    '● PAPER MONITORING'
+    '</div>'
+    '<div class="astre-v4-lock">'
+    'LIVE TRADING DISABLED'
+    '</div>'
+    '</div>',
+    unsafe_allow_html=True
+)
 
 st.sidebar.caption(
     "PROFESSIONAL UI | STAGE 2"
