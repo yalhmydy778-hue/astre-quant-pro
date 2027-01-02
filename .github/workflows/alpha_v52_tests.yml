@@ -10,6 +10,8 @@ on:
       - 'test_alpha_decision_engine_v52.py'
       - 'alpha_capital_manager.py'
       - 'test_alpha_capital_manager.py'
+      - 'alpha_backtest_v52.py'
+      - 'test_alpha_backtest_v52.py'
       - '.github/workflows/alpha_v52_tests.yml'
 
 permissions:
@@ -38,6 +40,8 @@ jobs:
           python -m py_compile test_alpha_decision_engine_v52.py
           python -m py_compile alpha_capital_manager.py
           python -m py_compile test_alpha_capital_manager.py
+          python -m py_compile alpha_backtest_v52.py
+          python -m py_compile test_alpha_backtest_v52.py
 
       - name: Run V5.2 Decision Engine Tests
         run: |
@@ -47,10 +51,15 @@ jobs:
         run: |
           python -m unittest test_alpha_capital_manager -v
 
+      - name: Run V5.2 Portfolio Integration Tests
+        run: |
+          python -m unittest test_alpha_backtest_v52 -v
+
       - name: Verify Paper Trading Safety
         run: |
           python -c "import alpha_decision_engine_v52 as engine; import alpha_capital_manager as capital; assert engine.LIVE_TRADING is False; assert capital.LIVE_TRADING is False"
 
           echo "ASTRE V5.2 SAFETY TESTS PASSED"
           echo "CAPITAL MANAGER TESTS PASSED"
+          echo "PORTFOLIO INTEGRATION TESTS PASSED"
           echo "LIVE TRADING DISABLED"
