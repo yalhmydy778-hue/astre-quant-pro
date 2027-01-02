@@ -1,0 +1,46 @@
+name: ASTRE Capital Manager Tests
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'alpha_capital_manager.py'
+      - 'test_alpha_capital_manager.py'
+      - '.github/workflows/alpha_capital_tests.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  capital-safety-tests:
+
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 10
+
+    steps:
+
+      - name: Checkout ASTRE Repository
+        uses: actions/checkout@v5
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Validate Capital Manager
+        run: |
+          python -m py_compile alpha_capital_manager.py
+          python -m py_compile test_alpha_capital_manager.py
+
+      - name: Run Capital Manager Safety Tests
+        run: |
+          python -m unittest test_alpha_capital_manager -v
+
+      - name: Verify Paper Trading Safety
+        run: |
+          python -c "from alpha_capital_manager import LIVE_TRADING; assert LIVE_TRADING is False"
+          echo "ASTRE CAPITAL MANAGER TESTS PASSED"
+          echo "LIVE TRADING DISABLED"
