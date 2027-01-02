@@ -1,13 +1,15 @@
-"""ASTRE Data Collector V3 - Automated Tests."""
+"""ASTRE Data Collector V4 - Automated Tests."""
 
 import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from alpha_data_collector import (
     save_snapshot,
-    load_frozen_assets
+    load_frozen_assets,
+    read_last_timestamp
 )
 
 from alpha_historical_data import load_historical_data
@@ -221,6 +223,209 @@ class TestAlphaDataCollector(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             load_frozen_assets(self.baseline)
+
+    # ASTRE V4 TESTS
+
+    def test_read_missing_timestamp(self):
+        self.assertIsNone(
+            read_last_timestamp(
+                self.directory / "ALPHA_1.csv"
+            )
+        )
+
+    def test_read_last_timestamp(self):
+        save_snapshot([
+            self.token(),
+            self.token(fetched_at=1060)
+        ], self.directory)
+
+        self.assertEqual(
+            read_last_timestamp(
+                self.directory / "ALPHA_1.csv"
+            ),
+            1060
+        )
+
+    def test_timestamp_cache(self):
+        cache = {}
+
+        save_snapshot(
+            [self.token()],
+            self.directory,
+            cache
+        )
+
+        path = (
+            self.directory / "ALPHA_1.csv"
+        ).resolve()
+
+        self.assertEqual(cache[path], 1000)
+
+        save_snapshot(
+            [self.token(fetched_at=1060)],
+            self.directory,
+            cache
+        )
+
+        self.assertEqual(cache[path], 1060)
+
+    def test_cache_avoids_repeated_reads(self):
+        cache = {}
+
+        with patch(
+            "alpha_data_collector.read_last_timestamp",
+            wraps=read_last_timestamp
+        ) as reader:
+
+            save_snapshot(
+                [self.token()],
+                self.directory,
+                cache
+            )
+
+            save_snapshot(
+                [self.token(fetched_at=1060)],
+                self.directory,
+                cache
+            )
+
+            self.assertEqual(reader.call_count, 1)
+
+    def test_cache_duplicate_protection(self):
+        cache = {}
+        diagnostics = {}
+
+        save_snapshot(
+            [self.token()],
+            self.directory,
+            cache,
+            diagnostics
+        )
+
+        count = save_snapshot(
+            [
+                self.token(),
+                self.token(fetched_at=900)
+            ],
+            self.directory,
+            cache,
+            diagnostics
+        )
+
+        self.assertEqual(count, 0)
+
+        self.assertEqual(
+            diagnostics["duplicate_or_old"],
+            2
+        )
+
+    def test_invalid_diagnostics(self):
+        diagnostics = {}
+
+        count = save_snapshot(
+            [
+                self.token(price=0),
+                self.token(volume=-1),
+                self.token(price=float("nan"))
+            ],
+            self.directory,
+            diagnostics=diagnostics
+        )
+
+        self.assertEqual(count, 0)
+
+        self.assertEqual(
+            diagnostics["invalid_rows"],
+            3
+        )
+
+    def test_gap_detection(self):
+        cache = {}
+        diagnostics = {}
+
+        save_snapshot(
+            [self.token()],
+            self.directory,
+            cache,
+            diagnostics
+        )
+
+        save_snapshot(
+            [self.token(fetched_at=1600)],
+            self.directory,
+            cache,
+            diagnostics
+        )
+
+        self.assertEqual(
+            diagnostics["gaps_over_300"],
+            1
+        )
+
+        self.assertEqual(
+            diagnostics["max_gap_seconds"],
+            600
+        )
+
+    def test_normal_gap(self):
+        diagnostics = {}
+
+        save_snapshot(
+            [
+                self.token(),
+                self.token(fetched_at=1060)
+            ],
+            self.directory,
+            diagnostics=diagnostics
+        )
+
+        self.assertEqual(
+            diagnostics.get("gaps_over_300", 0),
+            0
+        )
+
+        self.assertEqual(
+            diagnostics["max_gap_seconds"],
+            60
+        )
+
+    def test_gap_boundary(self):
+        diagnostics = {}
+
+        save_snapshot(
+            [
+                self.token(),
+                self.token(fetched_at=1300),
+                self.token(fetched_at=1601)
+            ],
+            self.directory,
+            diagnostics=diagnostics
+        )
+
+        self.assertEqual(
+            diagnostics["gaps_over_300"],
+            1
+        )
+
+        self.assertEqual(
+            diagnostics["max_gap_seconds"],
+            301
+        )
+
+    def test_unordered_history_rejected(self):
+        self.directory.mkdir()
+
+        path = self.directory / "ALPHA_1.csv"
+
+        path.write_text(
+            "timestamp,price,volume,liquidity,change24h\n"
+            "1000,2,2000000,800000,3\n"
+            "900,2,2000000,800000,3\n",
+            encoding="utf-8"
+        )
+
+        with self.assertRaises(ValueError):
+            read_last_timestamp(path)
 
 
 if __name__ == "__main__":
